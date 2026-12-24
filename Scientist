@@ -1,0 +1,967 @@
+local FH = getgenv().FH
+if not FH or not FH.p1 then return end
+local RS, PL, LP, RST = FH.RS, FH.PL, FH.LP, FH.RST
+
+-- ========== Human behavior helpers ==========
+local rng = Random.new()
+local profile = {mood = 1}
+
+local function randRange(a, b)
+    return a + (b - a) * rng:NextNumber()
+end
+
+local function gauss()
+    local u1 = math.max(rng:NextNumber(), 1e-6)
+    local u2 = rng:NextNumber()
+    return math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
+end
+
+local function logNormal(median, sigma, lo, hi)
+    return math.clamp(median * math.exp(gauss() * sigma), lo, hi)
+end
+
+local function drift(step)
+    profile.mood = math.clamp(profile.mood + gauss() * (step or 0.03), 0.85, 1.25)
+end
+
+local function clickButton(btn)
+    if firesignal then
+        pcall(firesignal, btn.MouseButton1Click)
+    elseif getconnections then
+        local ok, conns = pcall(getconnections, btn.MouseButton1Click)
+        if ok and conns then
+            for _, c in ipairs(conns) do
+                pcall(function()
+                    if c.Fire then c:Fire() elseif c.Function then c.Function() end
+                end)
+            end
+        end
+    end
+end
+
+local function fireInputBegan(signal, data)
+    if firesignal then
+        local ok = pcall(firesignal, signal, data)
+        if ok then return true end
+    end
+    if getconnections then
+        local ok, conns = pcall(getconnections, signal)
+        if ok and conns then
+            for _, c in ipairs(conns) do
+                pcall(function()
+                    if c.Fire then c:Fire(data)
+                    elseif c.Function then c.Function(data) end
+                end)
+            end
+            return true
+        end
+    end
+    return false
+end
+
+-- ========== Tube helpers ==========
+local SIDES = {["Straight"]={0,2}, ["Corner"]={1,2}, ["Endpoint"]={2}, ["TPipe"]={1,2,3}}
+local OPU = {2,3,0,1}
+local DIRV = {[0]={0,-1}, [1]={1,0}, [2]={0,1}, [3]={-1,0}}
+local NB = {{0,-1,0,2}, {1,0,1,3}, {0,1,2,0}, {-1,0,3,1}}
+
+local function rotCelda(c)
+    local i = c:FindFirstChildOfClass("ImageButton")
+    if not i then return 0 end
+    return math.round((i:GetAttribute("TargetRotation") or i.Rotation)/90)%4
+end
+
+local function esRota(c)
+    return c:FindFirstChild("IsBroken") ~= nil
+end
+
+local function xyDeOrder(o)
+    return (o-1)%5, math.floor((o-1)/5)
+end
+
+local function orderDeXY(x, y)
+    return y*5+x+1
+end
+
+local function lados(c)
+    local p = c:FindFirstChild("PipeType")
+    if not p then return {} end
+    local bs = SIDES[p.Value]
+    if not bs then return {} end
+    local r = rotCelda(c)
+    local l = {}
+    for _, b in ipairs(bs) do table.insert(l, (b+r)%4) end
+    return l
+end
+
+local function puedeAbrir(c, l1, l2)
+    local p = c:FindFirstChild("PipeType")
+    if not p then return nil end
+    local bs = SIDES[p.Value]
+    if not bs then return nil end
+    local ra = rotCelda(c)
+    for d = 0, 3 do
+        local rp = (ra+d)%4
+        local a1, a2 = false, false
+        for _, b in ipairs(bs) do
+            local l = (b+rp)%4
+            if l == l1 then a1 = true end
+            if l == l2 then a2 = true end
+        end
+        if a1 and a2 then return d end
+    end
+    return nil
+end
+
+local function encontrar(celdas)
+    local mp = {}
+    for _, c in ipairs(celdas) do
+        local x, y = xyDeOrder(c.LayoutOrder)
+        mp[x] = mp[x] or {}
+        mp[x][y] = c
+    end
+    local c1 = mp[0] and mp[0][0]
+    local c25 = mp[4] and mp[4][4]
+    if not c1 or not c25 then return nil end
+    local l1 = lados(c1)
+    if #l1 ~= 1 or (l1[1] ~= 1 and l1[1] ~= 2) then return nil end
+    local l25 = lados(c25)
+    if #l25 ~= 1 or (l25[1] ~= 0 and l25[1] ~= 3) then return nil end
+    local cam = {}
+    local function dfs(x, y, le)
+        local cel = mp[x] and mp[x][y]
+        if not cel or esRota(cel) then return false end
+        local o = orderDeXY(x, y)
+        if cam[o] ~= nil then return false end
+        if o == 25 then
+            if le == l25[1] then
+                cam[o] = 0
+                return true
+            end
+            return false
+        end
+        if o == 1 then
+            local ls = l1[1]
+            local dx, dy = DIRV[ls][1], DIRV[ls][2]
+            local nx, ny = x+dx, y+dy
+            if nx >= 0 and nx < 5 and ny >= 0 and ny < 5 then
+                local v = mp[nx] and mp[nx][ny]
+                if v and not esRota(v) then
+                    local lo = OPU[ls+1]
+                    cam[o] = 0
+                    if dfs(nx, ny, lo) then return true end
+                    cam[o] = nil
+                end
+            end
+            return false
+        end
+        for ls = 0, 3 do
+            if ls ~= le then
+                local dx, dy = DIRV[ls][1], DIRV[ls][2]
+                local nx, ny = x+dx, y+dy
+                if nx >= 0 and nx < 5 and ny >= 0 and ny < 5 then
+                    local nO = orderDeXY(nx, ny)
+                    local v = mp[nx] and mp[nx][ny]
+                    if v and not esRota(v) and cam[nO] == nil then
+                        local d = puedeAbrir(cel, le, ls)
+                        if d ~= nil then
+                            local lo = OPU[ls+1]
+                            cam[o] = d
+                            if dfs(nx, ny, lo) then return true end
+                            cam[o] = nil
+                        end
+                    end
+                end
+            end
+        end
+        return false
+    end
+    if dfs(0, 0, nil) then return cam end
+    return nil
+end
+
+-- Mirrors the game's own win/lose check (BFS from the first cell).
+-- A broken pipe reached by the connected group = instant failure.
+local function buildModel(celdas)
+    local model = {}
+    for _, c in ipairs(celdas) do
+        local p = c:FindFirstChild("PipeType")
+        local base = p and SIDES[p.Value]
+        if base then
+            model[c.LayoutOrder] = {cell = c, base = base, rot = rotCelda(c), broken = esRota(c)}
+        end
+    end
+    return model
+end
+
+local function openSet(m, rot)
+    local set = {}
+    for _, b in ipairs(m.base) do set[(b + rot) % 4] = true end
+    return set
+end
+
+local function simulate(model, rots)
+    local visited, queue, qi = {[1] = true}, {1}, 1
+    local broken = 0
+    while qi <= #queue do
+        local o = queue[qi]
+        qi = qi + 1
+        local m = model[o]
+        if m then
+            if m.broken then
+                broken = broken + 1
+            else
+                local mine = openSet(m, rots[o] or m.rot)
+                local x, y = xyDeOrder(o)
+                for _, d in ipairs(NB) do
+                    local nx, ny = x + d[1], y + d[2]
+                    if nx >= 0 and nx < 5 and ny >= 0 and ny < 5 and mine[d[3]] then
+                        local no = orderDeXY(nx, ny)
+                        local nm = model[no]
+                        if nm and not visited[no] and openSet(nm, rots[no] or nm.rot)[d[4]] then
+                            visited[no] = true
+                            table.insert(queue, no)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return broken, visited[25] == true, queue
+end
+
+local MISCLICK_CHANCE = 0.06 -- chance a pipe gets over-rotated by one and then fixed (0 = never)
+
+local function gridOpen(gc)
+    local gui = LP.PlayerGui:FindFirstChild("TaskGuiMap2")
+    return gui and gui.Enabled and gc.Parent and gc.Visible
+end
+
+local function clickDelay(prev, o)
+    if prev == o then
+        return logNormal(0.2, 0.3, 0.1, 0.55) * profile.mood
+    end
+    local dist = 2
+    if prev then
+        local x1, y1 = xyDeOrder(prev)
+        local x2, y2 = xyDeOrder(o)
+        dist = math.sqrt((x1 - x2) ^ 2 + (y1 - y2) ^ 2)
+    end
+    local base = 0.16 + 0.1 * math.log(1 + dist, 2)
+    local t = logNormal(base, 0.32, 0.12, 1.1) * profile.mood
+    if rng:NextNumber() < 0.09 then
+        t = t + randRange(0.4, 1.2)
+    end
+    return t
+end
+
+local function runTubeLegit(celdas, gc)
+    local model = buildModel(celdas)
+    local cam = encontrar(celdas)
+    if not cam then return end
+
+    local target, pathSet = {}, {}
+    for o, m in pairs(model) do target[o] = m.rot end
+    for o, delta in pairs(cam) do
+        if model[o] then
+            target[o] = (model[o].rot + delta) % 4
+            pathSet[o] = true
+        end
+    end
+
+    -- Rotate broken pipes / extra pipes (never the path) until the final
+    -- connected group no longer touches any broken pipe.
+    for _ = 1, 30 do
+        local broken = simulate(model, target)
+        if broken == 0 then break end
+        local bestO, bestR, bestB, bestCost = nil, nil, broken, 99
+        for o, m in pairs(model) do
+            if not pathSet[o] and o ~= 1 and o ~= 25 then
+                local old = target[o]
+                for r = 0, 3 do
+                    if r ~= old then
+                        target[o] = r
+                        local b2 = simulate(model, target)
+                        local cost = (r - m.rot) % 4
+                        if b2 < bestB or (b2 == bestB and bestO ~= nil and cost < bestCost) then
+                            bestO, bestR, bestB, bestCost = o, r, b2, cost
+                        end
+                    end
+                end
+                target[o] = old
+            end
+        end
+        if not bestO then break end
+        target[bestO] = bestR
+    end
+
+    local _, _, queue = simulate(model, target)
+    local rank = {}
+    for i, o in ipairs(queue) do rank[o] = i end
+
+    local pending, total, mistaken = {}, 0, {}
+    for o, m in pairs(model) do
+        if o ~= 1 and o ~= 25 then
+            local d = (target[o] - m.rot) % 4
+            if d > 0 then
+                pending[o] = d
+                total = total + d
+            end
+        end
+    end
+    if total == 0 then return end
+
+    local state = {}
+    for o, m in pairs(model) do state[o] = m.rot end
+
+    local function nextBroken(o)
+        local old = state[o]
+        state[o] = (old + 1) % 4
+        local b = simulate(model, state)
+        state[o] = old
+        return b
+    end
+
+    local function cycleSafe(o)
+        local old = state[o]
+        for r = 0, 3 do
+            state[o] = r
+            if simulate(model, state) > 0 then
+                state[o] = old
+                return false
+            end
+        end
+        state[o] = old
+        return true
+    end
+
+    local function pickNext(prev)
+        if prev and pending[prev] and rng:NextNumber() < 0.85 and nextBroken(prev) == 0 then
+            return prev
+        end
+        local cand = {}
+        for o in pairs(pending) do table.insert(cand, o) end
+        if #cand == 0 then return nil end
+        table.sort(cand, function(a, b)
+            return (rank[a] or (100 + a)) < (rank[b] or (100 + b))
+        end)
+        local safe = {}
+        local bestO, bestB = nil, math.huge
+        for _, o in ipairs(cand) do
+            local b = nextBroken(o)
+            if b == 0 then table.insert(safe, o) end
+            if b < bestB then bestB, bestO = b, o end
+        end
+        if #safe == 0 then return bestO end
+        local idx = 1
+        if #safe > 1 then
+            local roll = rng:NextNumber()
+            if roll < 0.12 then
+                idx = rng:NextInteger(1, #safe)
+            elseif roll < 0.35 then
+                idx = 2
+            end
+        end
+        return safe[idx]
+    end
+
+    drift(0.05)
+    task.wait(logNormal(1.1, 0.3, 0.6, 2.4) + 0.03 * total)
+
+    local prev
+    local guard = 0
+    while next(pending) and guard < 160 do
+        guard = guard + 1
+        if not FH.autoTubeLegit or FH.instaAllClasses or not gridOpen(gc) then return end
+        local o = pickNext(prev)
+        if not o then break end
+        local m = model[o]
+        local btn = m.cell:FindFirstChildOfClass("ImageButton")
+        if not btn or not btn.Parent then
+            pending[o] = nil
+        else
+            if pending[o] == 1 and not mistaken[o] and rng:NextNumber() < MISCLICK_CHANCE and cycleSafe(o) then
+                pending[o] = pending[o] + 4
+                mistaken[o] = true
+            end
+            task.wait(clickDelay(prev, o))
+            if mistaken[o] and pending[o] == 3 then
+                task.wait(randRange(0.35, 0.8))
+            end
+            if not (FH.autoTubeLegit and gridOpen(gc)) then return end
+            clickButton(btn)
+            state[o] = (state[o] + 1) % 4
+            pending[o] = pending[o] - 1
+            if pending[o] <= 0 then pending[o] = nil end
+            prev = o
+        end
+    end
+end
+
+-- ========== Patient (Catcher) ==========
+FH.autoCatcherLegit = false
+FH.instaPatient = false
+FH.patientTaskId = nil
+
+local function patientRefs()
+    local pg = LP:FindFirstChild("PlayerGui")
+    local gui = pg and pg:FindFirstChild("TaskGuiMap1")
+    if not gui or not gui.Enabled then return nil end
+    local frame = gui:FindFirstChild("Frame")
+    if not frame or not frame.Visible then return nil end
+    local catcher = frame:FindFirstChild("Catcher")
+    if not catcher then return nil end
+    return gui, frame, catcher
+end
+
+local function activeNote(frame)
+    local best, bestP = nil, -1
+    for _, c in ipairs(frame:GetChildren()) do
+        if c.Name == "Note" and c:IsA("Frame") then
+            local p = c:GetAttribute("Progress") or 0
+            if p > bestP then best, bestP = c, p end
+        end
+    end
+    return best
+end
+
+-- The game's catcher angle is measured from the bottom and CANNOT cross the
+-- top seam (+-180 deg), where it also turns red. So the virtual hand moves
+-- in that unwrapped angle space (never wrapping), is capped well before the
+-- red zone, and every timing is kept inside the time the note needs to
+-- reach the catch zone.
+local TOL = 0.35   -- the game's catch tolerance (radians)
+local LIM = 2.92   -- hard cap, below the red zone (~2.95)
+local PEAK = 13    -- max peak speed of the hand (the game's own cap is ~15.7)
+
+local hand = {note = nil, plan = nil, holdSince = nil}
+
+local function resetAim()
+    hand.note = nil
+    hand.plan = nil
+    hand.holdSince = nil
+end
+
+local function wrapPi(a)
+    return (a + math.pi) % (2 * math.pi) - math.pi
+end
+
+local function minJerk(u)
+    u = math.clamp(u, 0, 1)
+    return u * u * u * (10 - 15 * u + 6 * u * u)
+end
+
+local function actualTheta(catcher)
+    local p = catcher.Position
+    return wrapPi(math.atan2(p.Y.Scale - 0.5, p.X.Scale - 0.5) - math.pi / 2)
+end
+
+local function currentRate(frame)
+    local counter = frame:FindFirstChild("Counter")
+    local n = counter and tonumber(tostring(counter.Text):match("^(%d+)")) or 0
+    return n * 0.04 + 0.9
+end
+
+local function newPlan(frame, catcher, note)
+    local now = tick()
+    local prog = note:GetAttribute("Progress") or 0
+    local rate = currentRate(frame)
+    local tCatch = math.max(0.15, (0.92 - prog) / rate)
+    local from = actualTheta(catcher)
+    local noteRel = wrapPi((note:GetAttribute("Angle") or 0) - math.pi / 2)
+    local to = math.clamp(noteRel, -LIM, LIM)
+    local dist = math.abs(to - from)
+
+    drift(0.04)
+
+    local minDur = math.max(0.05, dist / (PEAK / 1.875))
+    local reaction = logNormal(0.17, 0.35, 0.06, 0.45) * profile.mood
+    if rng:NextNumber() < 0.07 then reaction = reaction * 1.7 end
+    local arrive = tCatch * randRange(0.40, 0.80)
+    local dur = math.max(minDur, (arrive - reaction) * logNormal(1, 0.1, 0.85, 1.2))
+
+    local budget = tCatch * 0.88
+    if reaction + dur > budget then
+        reaction = math.max(0, budget - dur)
+        if dur > budget then
+            dur = math.max(minDur, budget)
+            reaction = 0
+        end
+    end
+
+    local mid, corr = to, 0
+    local slack = budget - (reaction + dur)
+    if dist > 1.1 and slack > 0.22 and rng:NextNumber() < 0.45 then
+        local sign = (to >= from) and 1 or -1
+        local ov = math.min(dist * randRange(0.03, 0.07), 0.10)
+        mid = math.clamp(to + sign * ov, -LIM, LIM)
+        corr = math.min(randRange(0.09, 0.16), slack - 0.06)
+        if corr < 0.05 then
+            corr = 0
+            mid = to
+        end
+    end
+
+    return {
+        start = now, reaction = reaction, dur = dur, corr = corr,
+        from = from, mid = mid, final = to,
+        finalErr = math.abs(noteRel - to),
+        f1 = randRange(0.7, 1.6), f2 = randRange(8, 11),
+        p1 = randRange(0, 6.28), p2 = randRange(0, 6.28),
+    }
+end
+
+local function planTheta(plan, now)
+    local t = now - plan.start
+    if t < plan.reaction then return plan.from, "react" end
+    t = t - plan.reaction
+    if t < plan.dur then
+        return plan.from + (plan.mid - plan.from) * minJerk(t / plan.dur), "move"
+    end
+    t = t - plan.dur
+    if plan.corr > 0 and t < plan.corr then
+        return plan.mid + (plan.final - plan.mid) * minJerk(t / plan.corr), "move"
+    end
+    return plan.final, "hold"
+end
+
+local function tremorOffset(plan, now, phase, holdSince)
+    local amp = 0.006
+    if phase == "hold" then
+        local holdAmp = math.clamp(TOL - plan.finalErr - 0.12, 0, 0.06)
+        local blend = holdSince and math.clamp((now - holdSince) / 0.3, 0, 1) or 0
+        amp = amp + (holdAmp - amp) * blend
+    end
+    local t = now - plan.start
+    local slow = math.sin(t * plan.f1 * 2 * math.pi + plan.p1)
+    local fast = 0.12 * math.sin(t * plan.f2 * 2 * math.pi + plan.p2)
+    return amp * (slow + fast)
+end
+
+local function stepAim(frame, catcher)
+    local note = activeNote(frame)
+    local now = tick()
+    local actual = actualTheta(catcher)
+    if not note then
+        hand.note, hand.plan, hand.holdSince = nil, nil, nil
+        return actual
+    end
+    if hand.note ~= note or not hand.plan then
+        hand.note = note
+        hand.plan = newPlan(frame, catcher, note)
+        hand.holdSince = nil
+    end
+    local plan = hand.plan
+    local th, phase = planTheta(plan, now)
+    if phase == "hold" and not hand.holdSince then hand.holdSince = now end
+    local out = th + tremorOffset(plan, now, phase, hand.holdSince)
+    out = math.clamp(out, -LIM, LIM)
+    out = math.clamp(out, actual - 1.2, actual + 1.2)
+    return out
+end
+
+local function patientFakeMouse()
+    if not FH.autoCatcherLegit then return nil end
+    local gui, frame, catcher = patientRefs()
+    if not gui then return nil end
+    local th = stepAim(frame, catcher)
+    local a = th + math.pi / 2
+    local center = frame.AbsolutePosition + frame.AbsoluteSize / 2
+    return center + Vector2.new(math.cos(a), math.sin(a)) * 150
+end
+
+local function installInputHook()
+    local function wrap(getOld)
+        return newcclosure(function(self, ...)
+            if self == FH.UI and getnamecallmethod() == "GetMouseLocation" then
+                local fake = patientFakeMouse()
+                if fake then return fake end
+            end
+            return getOld()(self, ...)
+        end)
+    end
+    if hookmetamethod and getnamecallmethod then
+        local old
+        old = hookmetamethod(game, "__namecall", wrap(function() return old end))
+        return true
+    elseif getrawmetatable and setreadonly and getnamecallmethod then
+        local mt = getrawmetatable(game)
+        local old = mt.__namecall
+        setreadonly(mt, false)
+        mt.__namecall = wrap(function() return old end)
+        setreadonly(mt, true)
+        return true
+    end
+    return false
+end
+
+if not pcall(installInputHook) then
+    warn("[FH Scientist] Your executor doesn't support namecall hooking: Auto Catcher (Legit) won't work")
+end
+
+local function completePatient(taskId)
+    local TR = RST:FindFirstChild("TaskRemote")
+    if TR and taskId then pcall(function() TR:FireServer("CompleteStep", taskId) end) end
+end
+
+local function reassertHold()
+    local _, _, catcher = patientRefs()
+    if catcher then
+        fireInputBegan(catcher.InputBegan, {UserInputType = Enum.UserInputType.MouseButton1})
+    end
+end
+
+task.spawn(function()
+    while true do
+        task.wait(randRange(0.25, 0.6))
+        if FH.autoCatcherLegit then reassertHold() end
+    end
+end)
+
+FH.UI.InputEnded:Connect(function(i)
+    if not FH.autoCatcherLegit then return end
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        task.defer(reassertHold)
+    end
+end)
+
+task.spawn(function()
+    local TR = RST:WaitForChild("TaskRemote", 15)
+    if not TR then return end
+    TR.OnClientEvent:Connect(function(action, taskId, guiName)
+        if action ~= "OpenGui" then return end
+        if guiName and guiName ~= "TaskGuiMap1" then return end
+        task.spawn(function()
+            if not guiName then
+                task.wait(0.1)
+                local g = LP.PlayerGui:FindFirstChild("TaskGuiMap1")
+                if not (g and g.Enabled) then return end
+            end
+            FH.patientTaskId = taskId
+            resetAim()
+            if FH.instaPatient and not FH.instaAllClasses then
+                task.wait(0.05)
+                completePatient(taskId)
+            elseif FH.autoCatcherLegit and not FH.instaAllClasses then
+                task.wait(randRange(0.08, 0.2))
+                reassertHold()
+            end
+        end)
+    end)
+end)
+
+-- ========== Tube ==========
+FH.autoTubeLegit = false
+FH.tubeInsta = false
+FH.tubeTaskId = nil
+
+FH.startGen = function()
+    if FH.genC then return end
+    FH.genC = RS.Heartbeat:Connect(function()
+        if not FH.autoTubeLegit or FH.instaAllClasses then return end
+        local gui = LP.PlayerGui:FindFirstChild("TaskGuiMap2")
+        if not gui or not gui.Enabled then FH.ultGrid = nil; return end
+        local gc = gui:FindFirstChild("GridContainer")
+        if not gc or not gc.Visible then FH.ultGrid = nil; return end
+        if FH.ultGrid == gc or FH.resolv then return end
+        local celdas = {}
+        for _, h in ipairs(gc:GetChildren()) do
+            if h:IsA("Frame") and h:FindFirstChildOfClass("ImageButton") then table.insert(celdas, h) end
+        end
+        if #celdas < 25 then return end
+        table.sort(celdas, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+        FH.resolv = true
+        FH.ultGrid = gc
+        task.spawn(function()
+            task.wait(randRange(0.2, 0.45))
+            if FH.autoTubeLegit then
+                local ok, err = pcall(runTubeLegit, celdas, gc)
+                if not ok and getgenv().FH_DEBUG then warn("[FH Tube]", err) end
+            end
+            FH.resolv = false
+        end)
+    end)
+end
+
+task.spawn(function()
+    local TR = RST:WaitForChild("TaskRemote", 15)
+    if not TR then return end
+    TR.OnClientEvent:Connect(function(action, taskId, guiName)
+        if action ~= "OpenGui" then return end
+        if guiName and guiName ~= "TaskGuiMap2" then return end
+        task.spawn(function()
+            if not guiName then
+                task.wait(0.1)
+                local g = LP.PlayerGui:FindFirstChild("TaskGuiMap2")
+                if not (g and g.Enabled) then return end
+            end
+            FH.tubeTaskId = taskId
+            if FH.tubeInsta and not FH.instaAllClasses then
+                task.wait(0.05)
+                local gui = LP.PlayerGui:FindFirstChild("TaskGuiMap2")
+                if FH.tubeInsta and gui and gui.Enabled and FH.tubeTaskId == taskId then
+                    pcall(function() TR:FireServer("CompleteStep", taskId) end)
+                end
+            end
+        end)
+    end)
+end)
+
+FH.startAB = function()
+    if FH.abC then return end
+    FH.abC = RS.Heartbeat:Connect(function()
+        if not FH.antiBrokenTube then return end
+        local gui = LP.PlayerGui:FindFirstChild("TaskGuiMap2")
+        if not gui or not gui.Enabled then return end
+        local gc = gui:FindFirstChild("GridContainer")
+        if not gc then return end
+        for _, celda in ipairs(gc:GetChildren()) do
+            if celda:IsA("Frame") then
+                local ib = celda:FindFirstChild("IsBroken")
+                if ib then ib:Destroy() end
+                local ov = celda:FindFirstChild("BrokenOverlay")
+                if ov then ov:Destroy() end
+            end
+        end
+    end)
+end
+
+-- ========== Console ==========
+FH.consoleInsta = false
+FH.consoleLegit = false
+FH.consoleTaskId = nil
+
+local MISTAKE_CHANCE = 0 -- chance per click of hitting a wrong node on purpose (0 = never, e.g. 0.03 = 3%)
+
+local consoleSeq, consoleRecording, consolePlaying = {}, false, false
+local consoleSession = 0
+
+local function getConsole()
+    local pg = LP:FindFirstChild("PlayerGui")
+    local gui = pg and pg:FindFirstChild("TaskGuiMap3")
+    local term = gui and gui:FindFirstChild("TerminalFrame")
+    return gui, term
+end
+
+local function completeConsole(taskId)
+    local TR = RST:FindFirstChild("TaskRemote")
+    if TR and taskId then pcall(function() TR:FireServer("CompleteStep", taskId) end) end
+end
+
+local function gridDist(a, b)
+    local ax, ay = (a - 1) % 4, math.floor((a - 1) / 4)
+    local bx, by = (b - 1) % 4, math.floor((b - 1) / 4)
+    return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2)
+end
+
+local function playback(list)
+    if consolePlaying then return end
+    consolePlaying = true
+    local my = consoleSession
+    task.spawn(function()
+        local function stillOn()
+            return my == consoleSession and FH.consoleLegit and not FH.consoleInsta and not FH.instaAllClasses
+        end
+
+        drift(0.05)
+        task.wait(logNormal(0.6, 0.35, 0.3, 1.6) + 0.06 * #list)
+
+        local prev, ar = nil, 0
+        for k, entry in ipairs(list) do
+            if not stillOn() then break end
+            if k > 1 then
+                local d = prev and gridDist(prev, entry.node) or 2
+                local base = 0.17 + 0.09 * math.log(1 + d, 2)
+                ar = 0.5 * ar + gauss() * 0.06
+                local flash = math.max(0, entry.t - list[k - 1].t)
+                local t = (base + flash * randRange(0.15, 0.35) + ar) * profile.mood
+                t = t + logNormal(0.08, 0.6, 0, 0.45)
+                if rng:NextNumber() < 0.08 then t = t + randRange(0.35, 0.9) end
+                if prev == entry.node then t = t * 0.8 end
+                task.wait(math.max(0.14, t))
+                if not stillOn() then break end
+            end
+
+            local nodeId = entry.node
+            if MISTAKE_CHANCE > 0 and rng:NextNumber() < MISTAKE_CHANCE then
+                nodeId = ((nodeId - 1 + rng:NextInteger(1, 15)) % 16) + 1
+            end
+
+            local _, term = getConsole()
+            local grid = term and term:FindFirstChild("GridArea")
+            local node = grid and grid:FindFirstChild("Node_" .. nodeId)
+            if node then clickButton(node) end
+            prev = nodeId
+        end
+        if my == consoleSession then consolePlaying = false end
+    end)
+end
+
+local hookConsole
+
+local function onStatus(txt)
+    if not FH.consoleLegit or FH.consoleInsta or FH.instaAllClasses then return end
+    if txt:find("RECEIVING") then
+        pcall(hookConsole)
+        consoleRecording = true
+        consoleSeq = {}
+    elseif txt == "ENTER FREQUENCY CODE" then
+        consoleRecording = false
+        if #consoleSeq > 0 then playback(table.clone(consoleSeq)) end
+    else
+        consoleRecording = false
+    end
+end
+
+hookConsole = function()
+    local gui, term = getConsole()
+    if not gui or not term then return end
+    local grid = term:FindFirstChild("GridArea")
+    local status = term:FindFirstChild("StatusText")
+    if status and not status:GetAttribute("FH_HOOKED") then
+        status:SetAttribute("FH_HOOKED", true)
+        status:GetPropertyChangedSignal("Text"):Connect(function() onStatus(status.Text) end)
+        if status.Text:find("RECEIVING") then
+            consoleRecording = true
+            consoleSeq = {}
+        end
+    end
+    if grid then
+        for i = 1, 16 do
+            local node = grid:FindFirstChild("Node_" .. i)
+            if node and not node:GetAttribute("FH_HOOKED") then
+                node:SetAttribute("FH_HOOKED", true)
+                node:GetPropertyChangedSignal("BackgroundColor3"):Connect(function()
+                    if consoleRecording and FH.consoleLegit then
+                        local _, _, v = node.BackgroundColor3:ToHSV()
+                        if v > 0.5 then table.insert(consoleSeq, {node = i, t = tick()}) end
+                    end
+                end)
+            end
+        end
+    end
+end
+
+task.spawn(function()
+    local TR = RST:WaitForChild("TaskRemote", 15)
+    if not TR then return end
+    TR.OnClientEvent:Connect(function(action, taskId, guiName)
+        if action ~= "OpenGui" then return end
+        if guiName and guiName ~= "TaskGuiMap3" then return end
+        task.spawn(function()
+            if not guiName then
+                task.wait(0.1)
+                local g = LP.PlayerGui:FindFirstChild("TaskGuiMap3")
+                if not (g and g.Enabled) then return end
+            end
+            FH.consoleTaskId = taskId
+            consoleSession = consoleSession + 1
+            consoleSeq, consoleRecording, consolePlaying = {}, false, false
+            if FH.consoleInsta and not FH.instaAllClasses then
+                task.wait(0.05)
+                local gui = LP.PlayerGui:FindFirstChild("TaskGuiMap3")
+                if FH.consoleInsta and gui and gui.Enabled and FH.consoleTaskId == taskId then
+                    completeConsole(taskId)
+                end
+            end
+        end)
+    end)
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(0.1)
+        if FH.consoleLegit and not FH.consoleInsta and not FH.instaAllClasses then
+            local gui = LP.PlayerGui:FindFirstChild("TaskGuiMap3")
+            if gui and gui.Enabled then
+                pcall(hookConsole)
+            elseif consoleRecording or consolePlaying or #consoleSeq > 0 then
+                consoleSession = consoleSession + 1
+                consoleRecording, consolePlaying = false, false
+                consoleSeq = {}
+            end
+        end
+    end
+end)
+
+-- ========== End Round ==========
+FH.startEndRound = function(v)
+    if not v then return end
+    if FH.endLoop then return end
+    FH.endLoop = task.spawn(function()
+        while FH.on.endRound do
+            local taskID = FH.tarea and FH.tarea.id or "Task_1_1"
+            local TR = RST:FindFirstChild("TaskRemote")
+            local RE = RST:FindFirstChild("RewardEvent")
+            local RE2 = RST:FindFirstChild("RewardEvent2")
+            if TR then
+                pcall(function() TR:FireServer("CompleteStep", taskID) end)
+                pcall(function() TR:FireServer("EndTask", taskID) end)
+            end
+            if RE then
+                pcall(function() RE:FireServer("Successfully stunned the Experiment", 30) end)
+                pcall(function() RE:FireServer("Killed a Scientist", 15) end)
+            end
+            if RE2 then
+                pcall(function() RE2:FireServer("Killed a Scientist", 35, "Experiment") end)
+            end
+            task.wait(0.1)
+        end
+        FH.endLoop = nil
+    end)
+end
+
+-- ========== Insta Complete All Classes ==========
+FH.instaAllClasses = false
+
+task.spawn(function()
+    local TR = RST:WaitForChild("TaskRemote", 15)
+    if not TR then return end
+    TR.OnClientEvent:Connect(function(action, taskId)
+        if action == "OpenGui" and FH.instaAllClasses and taskId then
+            task.spawn(function()
+                task.wait(0.03)
+                pcall(function() TR:FireServer("CompleteStep", taskId) end)
+            end)
+        end
+    end)
+end)
+
+-- ========== Panel ==========
+local origPanel = FH.panel
+FH.panel = function()
+    origPanel()
+    if FH.pestana ~= "Scientist" then return end
+    local opt = FH.crearOpcion
+    opt("Auto Catcher (Legit)", function(v)
+        if v and FH.instaPatient then return false, "Disable Insta Patient first" end
+        FH.autoCatcherLegit = v
+    end)
+    opt("Insta Patient", function(v)
+        if v and FH.autoCatcherLegit then return false, "Disable Auto Catcher (Legit) first" end
+        FH.instaPatient = v
+        if v then completePatient(FH.patientTaskId) end
+    end)
+    opt("Auto Tube (Legit)", function(v)
+        if v and FH.tubeInsta then return false, "Disable Insta Tube first" end
+        FH.autoTubeLegit = v
+        if v then FH.startGen() end
+    end)
+    opt("Insta Tube", function(v)
+        if v and FH.autoTubeLegit then return false, "Disable Auto Tube (Legit) first" end
+        FH.tubeInsta = v
+    end)
+    opt("Insta Complete Console Minigame", function(v)
+        if v and FH.consoleLegit then return false, "Disable Legit Console first" end
+        FH.consoleInsta = v
+        if v then completeConsole(FH.consoleTaskId) end
+    end)
+    opt("Legit Console Minigame", function(v)
+        if v and FH.consoleInsta then return false, "Disable Insta Complete first" end
+        FH.consoleLegit = v
+    end)
+    opt("Insta Complete All Classes", function(v) FH.instaAllClasses = v end)
+    opt("End Round", function(v) FH.on.endRound = v; FH.startEndRound(v) end)
+    opt("Anti Broken Tube", function(v) FH.antiBrokenTube = v; if v then FH.startAB() end end)
+end
+FH.p3 = true
