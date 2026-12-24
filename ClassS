@@ -1,0 +1,233 @@
+local FH = getgenv().FH
+if not FH or not FH.p1 or FH.p5 then return end
+local RS, PL, LP, RST = FH.RS, FH.PL, FH.LP, FH.RST
+local WS = workspace
+local MAX_RANGE = 450
+
+local S = {aimlock = false, autoAim = false, autoShoot = false, silentAim = false}
+FH.classS = S
+FH.autoUnAim = false
+local cache = {pos = nil}
+
+local function getGui()
+    local pg = LP:FindFirstChild("PlayerGui")
+    return pg and pg:FindFirstChild("GunGui")
+end
+
+local function isExperiment(p)
+    local c = p.Character
+    if c then
+        local v = c:FindFirstChild("Experiment")
+        if v and v:IsA("BoolValue") and v.Value == true then return true end
+    end
+    local v2 = p:FindFirstChild("Experiment")
+    if v2 and v2:IsA("BoolValue") and v2.Value == true then return true end
+    return false
+end
+
+local function getTarget()
+    for _, p in ipairs(PL:GetPlayers()) do
+        if p ~= LP and isExperiment(p) then
+            local c = p.Character
+            local hum = c and c:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                local part = c:FindFirstChild("UpperTorso") or c:FindFirstChild("Torso") or c:FindFirstChild("HumanoidRootPart")
+                if part then return c, part end
+            end
+        end
+    end
+    return nil
+end
+
+local function getPing()
+    local ok, v = pcall(function()
+        return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()
+    end)
+    return (ok and tonumber(v)) or 50
+end
+
+local function getTargetPos()
+    local c, part = getTarget()
+    if not part then return nil end
+    local lead = math.clamp(getPing() / 1000 + 0.05, 0.05, 0.35)
+    local vel = part.AssemblyLinearVelocity
+    return part.Position + Vector3.new(vel.X, 0, vel.Z) * lead, c
+end
+
+local function isAiming()
+    local c = LP.Character
+    return c ~= nil and c:GetAttribute("IsAiming") == true
+end
+
+local function hasLOS(targetChar, origin, dest)
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = {LP.Character}
+    local res = WS:Raycast(origin, dest - origin, params)
+    if not res then return true end
+    return res.Instance:IsDescendantOf(targetChar)
+end
+
+local function press(btn)
+    if not btn then return false end
+    if getconnections then
+        local ok, conns = pcall(getconnections, btn.MouseButton1Click)
+        if ok and conns and #conns > 0 then
+            for _, c in ipairs(conns) do
+                pcall(function()
+                    if c.Fire then c:Fire() elseif c.Function then c.Function() end
+                end)
+            end
+            return true
+        end
+    end
+    if firesignal then
+        return pcall(firesignal, btn.MouseButton1Click)
+    end
+    return false
+end
+
+local aimSince, wasAiming = 0, false
+RS.Heartbeat:Connect(function()
+    local a = isAiming()
+    if a and not wasAiming then aimSince = tick() end
+    wasAiming = a
+end)
+
+pcall(function() RS:UnbindFromRenderStep("FH_AimlockS") end)
+RS:BindToRenderStep("FH_AimlockS", Enum.RenderPriority.Camera.Value + 1, function()
+    if not S.aimlock or not isAiming() then return end
+    local pos = getTargetPos()
+    local cam = WS.CurrentCamera
+    if pos and cam then
+        cam.CFrame = CFrame.lookAt(cam.CFrame.Position, pos)
+    end
+end)
+
+pcall(function() RS:UnbindFromRenderStep("FH_CacheS") end)
+RS:BindToRenderStep("FH_CacheS", Enum.RenderPriority.Camera.Value + 2, function()
+    if S.silentAim and isAiming() then
+        cache.pos = getTargetPos()
+    else
+        cache.pos = nil
+    end
+end)
+
+local function build(getOld)
+    return newcclosure(function(self, ...)
+        if getnamecallmethod() == "FireServer" and typeof(self) == "Instance" and self.Name == "GunEvent" then
+            local args = table.pack(...)
+            if args[1] == "Shoot" then
+                if S.silentAim and cache.pos then args[2] = cache.pos end
+                if getgenv().FH_DEBUG then
+                    print("[FH ClassS] Shoot ->", args[2])
+                end
+            end
+            return getOld()(self, table.unpack(args, 1, args.n))
+        end
+        return getOld()(self, ...)
+    end)
+end
+
+local function installHook()
+    if hookmetamethod and getnamecallmethod then
+        local old
+        old = hookmetamethod(game, "__namecall", build(function() return old end))
+        return true
+    elseif getrawmetatable and setreadonly and getnamecallmethod then
+        local mt = getrawmetatable(game)
+        local old = mt.__namecall
+        setreadonly(mt, false)
+        mt.__namecall = build(function() return old end)
+        setreadonly(mt, true)
+        return true
+    end
+    return false
+end
+
+if not pcall(installHook) then
+    warn("[FH Class S] Tu executor no soporta hook de namecall: Silent Aim no funcionara")
+end
+
+task.spawn(function()
+    while true do
+        task.wait(0.2)
+        if not S.autoAim or isAiming() then continue end
+        local char = LP.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local head = char and char:FindFirstChild("Head")
+        if not hum or hum.Health <= 0 or not head then continue end
+        local gui = getGui()
+        local btn = gui and gui:FindFirstChild("AimButton")
+        local txt = btn and btn:FindFirstChild("CooldownText")
+        if not txt or txt.Text ~= "Active" then continue end
+        local tChar, part = getTarget()
+        if not part then continue end
+        if (part.Position - head.Position).Magnitude > MAX_RANGE then continue end
+        if not hasLOS(tChar, head.Position, part.Position) then continue end
+        press(btn)
+    end
+end)
+
+local lastShot = 0
+task.spawn(function()
+    while true do
+        task.wait(0.05)
+        if not S.autoShoot then continue end
+        if not isAiming() then continue end
+        if tick() - aimSince < 0.6 then continue end
+        if tick() - lastShot < 0.7 then continue end
+        local pos, char = getTargetPos()
+        if not pos then continue end
+        local cam = WS.CurrentCamera
+        if not cam or not hasLOS(char, cam.CFrame.Position, pos) then continue end
+        lastShot = tick()
+        local gui = getGui()
+        local trig = gui and gui:FindFirstChild("TriggerButton")
+        if not press(trig) then
+            local ev = RST:FindFirstChild("GunEvent")
+            if ev then pcall(function() ev:FireServer("Shoot", pos) end) end
+        end
+    end
+end)
+
+local lostLosSince = nil
+task.spawn(function()
+    while true do
+        task.wait(0.15)
+        if not FH.autoUnAim or not isAiming() then
+            lostLosSince = nil
+            continue
+        end
+        local tChar, part = getTarget()
+        local head = LP.Character and LP.Character:FindFirstChild("Head")
+        if not (tChar and part and head) then
+            lostLosSince = nil
+            continue
+        end
+        if hasLOS(tChar, head.Position, part.Position) then
+            lostLosSince = nil
+        else
+            lostLosSince = lostLosSince or tick()
+            if tick() - lostLosSince >= 2 then
+                local gui = getGui()
+                local btn = gui and gui:FindFirstChild("AimButton")
+                press(btn)
+                lostLosSince = nil
+            end
+        end
+    end
+end)
+
+local origPanel = FH.panel
+FH.panel = function()
+    origPanel()
+    if FH.pestana ~= "Class S" then return end
+    local opt = FH.crearOpcion
+    opt("Aimlock", function(v) S.aimlock = v; FH.on.aimlockS = v end)
+    opt("Auto Aim", function(v) S.autoAim = v end)
+    opt("Auto Shoot", function(v) S.autoShoot = v; FH.classSAutoShoot = v end)
+    opt("Silent Aim", function(v) S.silentAim = v; FH.silentAimActive = v end)
+    opt("Auto Un-Aim", function(v) FH.autoUnAim = v end)
+end
+FH.p5 = true
