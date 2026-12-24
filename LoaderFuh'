@@ -1,0 +1,135 @@
+local TweenService = game:GetService("TweenService")
+local base = "https://raw.githubusercontent.com/SashaLesebaneseScript/Fatasses-Hub-Newest-/main/"
+local files = {"MainGUI", "ESP", "Movement", "Scientist", "ClassA", "ClassS", "Experiment", "Halloween", "Utilities", "AIScientist", "AIClassS", "AIClassA", "SashaChat", "Features"}
+
+local MESSAGES = {
+MainGUI = {"Welcome! Getting your hub ready...", "Setting up your little corner...", "Making everything feel at home..."},
+ESP = {"Getting your surroundings ready...", "Waking up the radar...", "Making the highlights shine..."},
+Movement = {"Getting your movement options ready...", "Tuning your stamina controls...", "Making every step count..."},
+Scientist = {"Getting the lab ready...", "Organizing the research notes...", "Preparing your tools..."},
+ClassA = {"Preparing the medkits...", "Getting the healing tools ready...", "Making sure the team is covered..."},
+ClassS = {"Getting your aim tools ready...", "Calibrating the equipment...", "Making the shooting tools feel right..."},
+Experiment = {"Preparing the Experiment tools...", "Checking the equipment...", "Getting everything ready for the round..."},
+Halloween = {"Putting up the decorations...", "Getting the candy ready...", "Adding a little Halloween magic..."},
+Utilities = {"Tidying up your toolbox...", "Preparing your settings...", "Making everything run smoothly..."},
+AIScientist = {"Getting Sasha ready to help...", "Preparing the Scientist assistant...", "Warming up the autopilot..."},
+AIClassS = {"Helping Sasha get focused...", "Preparing the Class S assistant...", "Calibrating the aim tools..."},
+AIClassA = {"Preparing Sasha's healing kit...", "Getting the support tools ready...", "Making sure help is on the way..."},
+SashaChat = {"Waking Sasha up...", "Getting the chat ready...", "Saving a seat for you..."},
+Features = {"Putting the guide together...", "Organizing the feature list...", "Making everything easy to find..."}
+}
+
+local function pickMessage(file)
+local list = MESSAGES[file]
+if list then
+return list[math.random(#list)]
+end
+return "Getting " .. file .. " ready..."
+end
+
+task.spawn(function()
+local failed = {}
+local total = #files
+local stamp = tostring(math.floor(tick()))
+
+for i, file in ipairs(files) do
+local FH = getgenv().FH
+
+if FH and FH.lsText then
+FH.lsText.Text = pickMessage(file)
+end
+
+local ok, code = pcall(function()
+return game:HttpGet(base .. file .. "?t=" .. stamp, true)
+end)
+
+if ok and type(code) == "string" and code ~= "" and not code:find("404: Not Found", 1, true) then
+local fn = loadstring(code)
+
+if fn then
+local ok2 = pcall(fn)
+if not ok2 then
+failed[#failed + 1] = file
+end
+else
+failed[#failed + 1] = file
+end
+else
+failed[#failed + 1] = file
+end
+
+FH = getgenv().FH
+
+if FH and FH.lsFill then
+TweenService:Create(
+FH.lsFill,
+TweenInfo.new(0.15, Enum.EasingStyle.Linear),
+{Size = UDim2.new(i / total, 0, 1, 0)}
+):Play()
+end
+end
+
+getgenv().FH_LOAD_FAILED = failed
+
+local FH = getgenv().FH
+
+if FH then
+if FH.lsText then
+if #failed > 0 then
+FH.lsText.Text = "Almost ready! Some parts need attention."
+FH.lsText.TextColor3 = Color3.fromRGB(255, 100, 120)
+else
+FH.lsText.Text = "All ready! Welcome to Fatasses Hub."
+FH.lsText.TextColor3 = FH.C and FH.C.text or Color3.new(1, 1, 1)
+end
+end
+
+if FH.lsFill then
+TweenService:Create(
+FH.lsFill,
+TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+{Size = UDim2.new(1, 0, 1, 0)}
+):Play()
+end
+
+task.wait(#failed > 0 and 2.5 or 1.2)
+
+if FH.lsFrame then
+TweenService:Create(
+FH.lsFrame,
+TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In),
+{Size = UDim2.new(0, 0, 0, 0)}
+):Play()
+task.wait(0.3)
+end
+
+if FH.ls then
+FH.ls:Destroy()
+end
+
+if FH.sg then
+FH.sg.Enabled = true
+end
+
+if FH.fr then
+FH.fr.Size = UDim2.new(0, 0, 0, 0)
+FH.fr.Visible = true
+
+TweenService:Create(
+FH.fr,
+TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+{Size = UDim2.new(0, FH.BW, 0, FH.BH)}
+):Play()
+end
+
+if FH.panel then
+pcall(FH.panel)
+end
+
+if #failed > 0 and FH.notify then
+task.delay(1, function()
+FH.notify("Loader", "Some modules could not load: " .. table.concat(failed, ", "), "off")
+end)
+end
+end
+end)
