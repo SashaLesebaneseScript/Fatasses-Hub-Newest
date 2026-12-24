@@ -1,0 +1,1110 @@
+if getgenv().FH and getgenv().FH.p1 then return end
+local FH = getgenv().FH or {}
+getgenv().FH = FH
+FH.RS = game:GetService("RunService")
+FH.PL = game:GetService("Players")
+FH.WS = game:GetService("Workspace")
+FH.RST = game:GetService("ReplicatedStorage")
+FH.TW = game:GetService("TweenService")
+FH.UI = game:GetService("UserInputService")
+FH.SS = game:GetService("SoundService")
+FH.LP = FH.PL.LocalPlayer
+FH.BW, FH.BH = 470, 410
+FH.musicVolume = 0.15
+FH.lockOrb = false
+
+pcall(function()
+    FH.UI.ModalEnabled = false
+end)
+
+FH.C = {
+    bg_dark = Color3.fromRGB(12, 8, 18),
+    bg_panel = Color3.fromRGB(21, 13, 31),
+    bg_card = Color3.fromRGB(34, 21, 48),
+    bg_card_hl = Color3.fromRGB(255, 105, 180),
+    accent = Color3.fromRGB(255, 105, 180),
+    accent2 = Color3.fromRGB(219, 112, 147),
+    accent3 = Color3.fromRGB(150, 110, 255),
+    accent4 = Color3.fromRGB(255, 160, 180),
+    text = Color3.fromRGB(255, 240, 245),
+    text_sub = Color3.fromRGB(180, 150, 180),
+    border = Color3.fromRGB(255, 140, 180),
+    success = Color3.fromRGB(110, 255, 150),
+    danger = Color3.fromRGB(255, 70, 90)
+}
+FH.est = {}
+FH.on = {}
+
+FH.pendingConfig = nil
+pcall(function()
+    if isfile and readfile and isfile("FatassesHub_Config.json") then
+        local decoded = game:GetService("HttpService"):JSONDecode(readfile("FatassesHub_Config.json"))
+        if type(decoded) == "table" then FH.pendingConfig = decoded end
+    end
+end)
+
+pcall(function()
+    local CoreGui = game:GetService("CoreGui")
+    for _, n in ipairs({"FH_Loading", "FatassesHub", "FatosUI", "FatosUILoading", "FH_Watermark"}) do
+        local v = FH.LP.PlayerGui:FindFirstChild(n)
+        if v then v:Destroy() end
+        local v2 = CoreGui:FindFirstChild(n)
+        if v2 then v2:Destroy() end
+    end
+end)
+
+local parent = FH.LP:WaitForChild("PlayerGui", 10)
+if not parent then return end
+local C, TW = FH.C, FH.TW
+local WHITE = Color3.new(1, 1, 1)
+local rnd = Random.new()
+
+local function new(class, props, par)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = par
+    return o
+end
+local function corner(o, r) return new("UICorner", {CornerRadius = UDim.new(0, r)}, o) end
+local function round(o) return new("UICorner", {CornerRadius = UDim.new(1, 0)}, o) end
+local function stroke(o, col, th, tr)
+    return new("UIStroke", {Color = col, Thickness = th, Transparency = tr, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, o)
+end
+local function grad(o, c0, c1, rot)
+    return new("UIGradient", {Color = ColorSequence.new(c0, c1), Rotation = rot or 0}, o)
+end
+local function grad3(o, rot)
+    return new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, C.accent),
+            ColorSequenceKeypoint.new(0.5, C.accent3),
+            ColorSequenceKeypoint.new(1, C.accent)
+        }),
+        Rotation = rot or 0
+    }, o)
+end
+local function tween(o, t, props, style, dir)
+    local tw = TW:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
+    tw:Play()
+    return tw
+end
+local function loopTween(o, t, props, style, reverses)
+    local tw = TW:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, reverses ~= false), props)
+    tw:Play()
+    return tw
+end
+local function isPress(i)
+    return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1
+end
+local function isMove(i)
+    return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement
+end
+
+local function glow(par, col, size, pos)
+    local g = new("Frame", {Size = UDim2.new(0, size, 0, size), Position = pos, AnchorPoint = Vector2.new(.5, .5), BackgroundTransparency = 1}, par)
+    for k = 1, 5 do
+        local s = size * (1 - (k - 1) * 0.17)
+        local c = new("Frame", {
+            Size = UDim2.new(0, s, 0, s), Position = UDim2.new(.5, 0, .5, 0), AnchorPoint = Vector2.new(.5, .5),
+            BackgroundColor3 = col, BackgroundTransparency = 0.97 - k * 0.008, BorderSizePixel = 0
+        }, g)
+        round(c)
+    end
+    return g
+end
+
+local function particles(par, n, smin, smax)
+    for i = 1, n do
+        local sz = rnd:NextInteger(smin, smax)
+        local x = rnd:NextNumber()
+        local p = new("Frame", {
+            Size = UDim2.new(0, sz, 0, sz), Position = UDim2.new(x, 0, 1, sz),
+            BackgroundColor3 = (i % 2 == 0) and C.accent or C.accent3,
+            BackgroundTransparency = rnd:NextNumber(0.5, 0.85), BorderSizePixel = 0
+        }, par)
+        round(p)
+        local dur = rnd:NextNumber(6, 14)
+        task.delay(rnd:NextNumber(0, 5), function()
+            if p.Parent then
+                TW:Create(p, TweenInfo.new(dur, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1, false, 0), {Position = UDim2.new(x, 0, 0, -sz)}):Play()
+            end
+        end)
+    end
+end
+
+local ls = new("ScreenGui", {Name = "FatosUILoading", IgnoreGuiInset = true, DisplayOrder = 20, ResetOnSpawn = false}, parent)
+FH.ls = ls
+
+local lsBg = new("Frame", {Name = "Dim", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 3, 10), BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true}, ls)
+tween(lsBg, 0.6, {BackgroundTransparency = 0.3})
+local g1 = glow(lsBg, C.accent, 460, UDim2.new(0.22, 0, 0.3, 0))
+local g2 = glow(lsBg, C.accent3, 520, UDim2.new(0.8, 0, 0.75, 0))
+loopTween(g1, 7, {Position = UDim2.new(0.3, 0, 0.45, 0)})
+loopTween(g2, 8, {Position = UDim2.new(0.7, 0, 0.6, 0)})
+particles(lsBg, 24, 3, 7)
+
+local lsFrame = new("Frame", {
+    Name = "Card", Size = UDim2.new(0, 380, 0, 206), Position = UDim2.new(0.5, 0, 0.5, 0),
+    AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = C.bg_panel, BackgroundTransparency = 0.05, BorderSizePixel = 0, ClipsDescendants = true
+}, ls)
+corner(lsFrame, 20)
+new("UIGradient", {
+    Color = ColorSequence.new({ColorSequenceKeypoint.new(0, C.bg_panel), ColorSequenceKeypoint.new(1, Color3.fromRGB(40, 18, 58))}),
+    Rotation = 120
+}, lsFrame)
+local lsStroke = stroke(lsFrame, WHITE, 2, 0.1)
+local lsStrokeGrad = grad3(lsStroke, 0)
+loopTween(lsStrokeGrad, 4, {Rotation = 360}, Enum.EasingStyle.Linear, false)
+FH.lsFrame = lsFrame
+
+local lsScale = new("UIScale", {Scale = 0.8}, lsFrame)
+tween(lsScale, 0.55, {Scale = 1}, Enum.EasingStyle.Back)
+
+local ringBack = new("Frame", {Size = UDim2.new(0, 50, 0, 50), Position = UDim2.new(0.5, -25, 0, 16), BackgroundTransparency = 1}, lsFrame)
+round(ringBack)
+stroke(ringBack, C.accent, 3, 0.85)
+local ring = new("Frame", {Size = UDim2.new(0, 50, 0, 50), Position = UDim2.new(0.5, -25, 0, 16), BackgroundTransparency = 1}, lsFrame)
+round(ring)
+local ringStroke = stroke(ring, WHITE, 3, 0)
+local ringGrad = new("UIGradient", {
+    Color = ColorSequence.new(C.accent, C.accent3),
+    Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0),
+        NumberSequenceKeypoint.new(0.51, 1), NumberSequenceKeypoint.new(1, 1)
+    })
+}, ringStroke)
+loopTween(ringGrad, 1, {Rotation = 360}, Enum.EasingStyle.Linear, false)
+local ringLogo = new("TextLabel", {
+    Size = UDim2.new(0, 50, 0, 50), Position = UDim2.new(0.5, -25, 0, 16), BackgroundTransparency = 1,
+    Text = "FH", TextColor3 = WHITE, Font = Enum.Font.GothamBlack, TextSize = 17
+}, lsFrame)
+grad(ringLogo, C.accent, C.accent3, 45)
+
+local lsTitle = new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 34), Position = UDim2.new(0, 0, 0, 72), BackgroundTransparency = 1,
+    Text = "FATASSES HUB", TextColor3 = WHITE, Font = Enum.Font.GothamBlack, TextSize = 28
+}, lsFrame)
+local lsTitleGrad = grad3(lsTitle, 0)
+lsTitleGrad.Offset = Vector2.new(-0.5, 0)
+loopTween(lsTitleGrad, 2.2, {Offset = Vector2.new(0.5, 0)})
+
+new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 12), Position = UDim2.new(0, 0, 0, 104), BackgroundTransparency = 1,
+    Text = "B E T A   V E R S I O N", TextColor3 = C.text_sub, Font = Enum.Font.GothamBold, TextSize = 10
+}, lsFrame)
+
+local lsText = new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 18), Position = UDim2.new(0, 0, 0, 124), BackgroundTransparency = 1,
+    Text = "Loading...", TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 14
+}, lsFrame)
+FH.lsText = lsText
+
+local barBg = new("Frame", {Size = UDim2.new(0.84, 0, 0, 10), Position = UDim2.new(0.08, 0, 0, 152), BackgroundColor3 = C.bg_dark, BorderSizePixel = 0}, lsFrame)
+round(barBg)
+stroke(barBg, C.border, 1, 0.75)
+
+local barFill = new("Frame", {Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0}, barBg)
+round(barFill)
+local barGrad = new("UIGradient", {
+    Color = ColorSequence.new({ColorSequenceKeypoint.new(0, C.accent), ColorSequenceKeypoint.new(0.5, C.accent3), ColorSequenceKeypoint.new(1, C.accent)})
+}, barFill)
+FH.lsFill = barFill
+
+local head = new("Frame", {Size = UDim2.new(0, 16, 0, 16), Position = UDim2.new(1, 0, 0.5, 0), AnchorPoint = Vector2.new(.5, .5), BackgroundColor3 = WHITE, BorderSizePixel = 0}, barFill)
+round(head)
+stroke(head, C.accent, 2, 0.2)
+
+local lsTip = new("TextLabel", {
+    Size = UDim2.new(0.66, 0, 0, 14), Position = UDim2.new(0.08, 0, 0, 172), BackgroundTransparency = 1,
+    Text = "", TextColor3 = C.text_sub, Font = Enum.Font.Gotham, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd
+}, lsFrame)
+local lsPct = new("TextLabel", {
+    Size = UDim2.new(0.16, 0, 0, 14), Position = UDim2.new(0.76, 0, 0, 172), BackgroundTransparency = 1,
+    Text = "0%", TextColor3 = C.accent4, Font = Enum.Font.GothamBlack, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right
+}, lsFrame)
+local flashed = false
+barFill:GetPropertyChangedSignal("Size"):Connect(function()
+    local pct = math.floor(barFill.Size.X.Scale * 100 + 0.5)
+    lsPct.Text = pct .. "%"
+    if pct >= 100 and not flashed then
+        flashed = true
+        tween(lsScale, 0.18, {Scale = 1.05}, Enum.EasingStyle.Quad)
+        task.delay(0.18, function() tween(lsScale, 0.3, {Scale = 1}, Enum.EasingStyle.Back) end)
+    end
+end)
+
+task.spawn(function()
+    while barFill.Parent do
+        barGrad.Offset = Vector2.new(-1, 0)
+        tween(barGrad, 1.4, {Offset = Vector2.new(1, 0)}, Enum.EasingStyle.Linear)
+        task.wait(1.4)
+    end
+end)
+
+local TIPS = {
+    "Drag the FH button to move it anywhere",
+    "Drag the header to move the whole window",
+    "Tap anywhere on a card to toggle it",
+    "Press RightShift to open or close the menu",
+    "Use the search bar to find any feature fast",
+    "Open the Features tab for a full guide",
+    "Class S: aim first, then let Auto Shoot fire",
+    "Pair Auto Aim with Aimlock for cleaner shots",
+    "Silent Aim sends your shot where the Experiment will be",
+    "Auto Un-Aim lets go if you lose sight of the Experiment",
+    "Hide Information masks your name everywhere",
+    "Lock Open Button keeps the FH button in place",
+    "ESP Players: red is the Experiment, green is nearby",
+    "Full Bright makes dark maps easy to read",
+    "Inf Stamina keeps you sprinting at full speed",
+    "Noclip lets you slip through walls",
+    "Auto Tube (Legit) solves the tube puzzle for you",
+    "Legit Console Minigame repeats the pattern for you",
+    "Anti Stun keeps stuns from slowing you down",
+    "Sasha Autopilot can play a full round for you",
+    "Chat with Sasha in four languages, fully offline",
+    "Every toggle pops up a small notification",
+    "Tabs on the left, features on the right",
+    "Take breaks and stretch your thumbs",
+    "Warming up the glow effects...",
+    "Teaching the buttons to animate...",
+    "Counting candies for Halloween...",
+    "Sharpening the crosshair...",
+    "Polishing every last gradient...",
+    "Feeding the particles...",
+    "Tuning the music playlist...",
+    "Almost there, thanks for waiting!"
+}
+for i = #TIPS, 2, -1 do
+    local j = rnd:NextInteger(1, i)
+    TIPS[i], TIPS[j] = TIPS[j], TIPS[i]
+end
+task.spawn(function()
+    local i = 0
+    while lsFrame.Parent do
+        i = i % #TIPS + 1
+        lsTip.Text = TIPS[i]
+        lsTip.TextTransparency = 1
+        tween(lsTip, 0.25, {TextTransparency = 0})
+        task.wait(2)
+        tween(lsTip, 0.25, {TextTransparency = 1})
+        task.wait(0.28)
+    end
+end)
+task.spawn(function()
+    while lsFrame.Parent do
+        tween(lsStroke, 1.2, {Transparency = 0.6}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+        task.wait(1.2)
+        tween(lsStroke, 1.2, {Transparency = 0.1}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+        task.wait(1.2)
+    end
+end)
+
+FH.SND = {button="rbxassetid://9119717523",tab_switch="rbxassetid://14133663945",toggle_on="rbxassetid://9119717523",toggle_off="rbxassetid://103866342467024",hover="rbxassetid://14133663945"}
+FH.sfx = function(n, v, p)
+    local id = FH.SND[n]
+    if not id then return end
+    local s = Instance.new("Sound")
+    s.SoundId = id
+    s.Volume = v or 1
+    s.PlaybackSpeed = p or 1
+    s.Parent = FH.SS
+    s:Play()
+    s.Ended:Connect(function() s:Destroy() end)
+end
+
+local sg = new("ScreenGui", {
+    Name = "FatosUI", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 10,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false
+}, parent)
+FH.sg = sg
+
+local us = new("UIScale", {Name = "GlobalScale"}, sg)
+FH.us = us
+local function updateScale()
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    local vp = cam.ViewportSize
+    us.Scale = math.clamp(math.min(vp.X / (FH.BW + 40), vp.Y / (FH.BH + 40)), 0.5, 1.3)
+end
+updateScale()
+if workspace.CurrentCamera then
+    workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+end
+
+local shadow = new("Frame", {Name = "Shadow", AnchorPoint = Vector2.new(.5, .5), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.55, BorderSizePixel = 0, Visible = false}, sg)
+corner(shadow, 28)
+
+local fr = new("Frame", {
+    Name = "Main", Size = UDim2.new(0, 0, 0, 0), Position = UDim2.new(.5, 0, .5, 0), AnchorPoint = Vector2.new(.5, .5),
+    BackgroundColor3 = C.bg_panel, BorderSizePixel = 0, ClipsDescendants = true, Visible = false
+}, sg)
+FH.fr = fr
+corner(fr, 20)
+new("UIGradient", {
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, C.bg_panel),
+        ColorSequenceKeypoint.new(.5, Color3.fromRGB(36, 16, 52)),
+        ColorSequenceKeypoint.new(1, C.bg_dark)
+    }),
+    Rotation = 135
+}, fr)
+local frStroke = stroke(fr, WHITE, 2, 0.05)
+local frStrokeGrad = grad3(frStroke, 0)
+loopTween(frStrokeGrad, 5, {Rotation = 360}, Enum.EasingStyle.Linear, false)
+
+local function syncShadow()
+    shadow.Size = UDim2.new(0, fr.Size.X.Offset + 28, 0, fr.Size.Y.Offset + 28)
+    shadow.Position = UDim2.new(fr.Position.X.Scale, fr.Position.X.Offset, fr.Position.Y.Scale, fr.Position.Y.Offset + 8)
+    shadow.Visible = fr.Visible and fr.Size.X.Offset > 4
+end
+fr:GetPropertyChangedSignal("Size"):Connect(syncShadow)
+fr:GetPropertyChangedSignal("Position"):Connect(syncShadow)
+fr:GetPropertyChangedSignal("Visible"):Connect(syncShadow)
+syncShadow()
+
+local bg = new("Frame", {Name = "Ambient", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true}, fr)
+local ga = glow(bg, C.accent, 300, UDim2.new(0.1, 0, 0.1, 0))
+local gb = glow(bg, C.accent3, 340, UDim2.new(0.95, 0, 0.95, 0))
+loopTween(ga, 6, {Position = UDim2.new(0.25, 0, 0.3, 0)})
+loopTween(gb, 7, {Position = UDim2.new(0.75, 0, 0.7, 0)})
+particles(bg, 14, 2, 5)
+
+local glass = new("Frame", {Size = UDim2.new(1, 0, 0, 90), BackgroundColor3 = WHITE, BackgroundTransparency = 0.94, BorderSizePixel = 0}, fr)
+new("UIGradient", {Rotation = 90, Transparency = NumberSequence.new(0, 1)}, glass)
+
+local tb = new("Frame", {Name = "Header", Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = C.bg_dark, BackgroundTransparency = 0.25, BorderSizePixel = 0, Active = true}, fr)
+local hLine = new("Frame", {Size = UDim2.new(1, 0, 0, 2), Position = UDim2.new(0, 0, 1, -2), BackgroundColor3 = WHITE, BorderSizePixel = 0}, tb)
+local hLineGrad = grad3(hLine, 0)
+hLineGrad.Offset = Vector2.new(-0.5, 0)
+loopTween(hLineGrad, 3, {Offset = Vector2.new(0.5, 0)})
+
+local tl = new("TextLabel", {
+    Size = UDim2.new(0, 160, 1, 0), Position = UDim2.new(0, 16, 0, 0), BackgroundTransparency = 1,
+    Text = "FATASSES HUB", TextColor3 = WHITE, Font = Enum.Font.GothamBlack, TextSize = 19, TextXAlignment = Enum.TextXAlignment.Left
+}, tb)
+local tlGrad = grad3(tl, 0)
+tlGrad.Offset = Vector2.new(-0.5, 0)
+loopTween(tlGrad, 2.5, {Offset = Vector2.new(0.5, 0)})
+
+local pill = new("Frame", {Size = UDim2.new(0, 48, 0, 18), Position = UDim2.new(0, 172, 0.5, -9), BackgroundColor3 = C.accent, BackgroundTransparency = 0.8, BorderSizePixel = 0}, tb)
+round(pill)
+stroke(pill, C.accent, 1, 0.3)
+new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "BETA", TextColor3 = C.accent4, Font = Enum.Font.GothamBold, TextSize = 10}, pill)
+
+local statChip = new("Frame", {Size = UDim2.new(0, 132, 0, 22), Position = UDim2.new(1, -184, 0.5, -11), BackgroundColor3 = C.bg_card, BackgroundTransparency = 0.3, BorderSizePixel = 0}, tb)
+round(statChip)
+local statDot = new("Frame", {Size = UDim2.new(0, 6, 0, 6), Position = UDim2.new(0, 9, 0.5, -3), BackgroundColor3 = C.success, BorderSizePixel = 0}, statChip)
+round(statDot)
+loopTween(statDot, 1, {BackgroundTransparency = 0.7})
+local statText = new("TextLabel", {
+    Size = UDim2.new(1, -24, 1, 0), Position = UDim2.new(0, 22, 0, 0), BackgroundTransparency = 1,
+    Text = "-- FPS | -- ms", TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left
+}, statChip)
+
+local frames, lastT = 0, tick()
+FH.RS.RenderStepped:Connect(function()
+    frames = frames + 1
+    local now = tick()
+    if now - lastT >= 0.5 then
+        local fps = math.floor(frames / (now - lastT) + 0.5)
+        frames = 0
+        lastT = now
+        if fr.Visible then
+            local ok, ping = pcall(function()
+                return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()
+            end)
+            statText.Text = fps .. " FPS | " .. math.floor((ok and tonumber(ping)) or 0) .. " ms"
+        end
+    end
+end)
+
+local cb = new("TextButton", {
+    Size = UDim2.new(0, 28, 0, 28), Position = UDim2.new(1, -40, 0.5, -14), BackgroundColor3 = C.bg_card,
+    Text = "X", TextColor3 = C.text, Font = Enum.Font.GothamBlack, TextSize = 14, BorderSizePixel = 0, AutoButtonColor = false
+}, tb)
+round(cb)
+cb.MouseEnter:Connect(function() tween(cb, 0.15, {BackgroundColor3 = C.danger}) end)
+cb.MouseLeave:Connect(function() tween(cb, 0.15, {BackgroundColor3 = C.bg_card}) end)
+
+local busy = false
+local function setOpen(open)
+    if busy then return end
+    busy = true
+    task.spawn(function()
+        if open then
+            fr.Position = UDim2.new(0.5, 0, 0.5, 0)
+            fr.Size = UDim2.new(0, 0, 0, 0)
+            fr.Visible = true
+            tween(fr, 0.4, {Size = UDim2.new(0, FH.BW, 0, FH.BH)}, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+            task.wait(0.4)
+        else
+            tween(fr, 0.25, {Size = UDim2.new(0, 0, 0, 0)}, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+            task.wait(0.25)
+            fr.Visible = false
+        end
+        busy = false
+    end)
+end
+FH.setOpen = setOpen
+
+cb.MouseButton1Click:Connect(function()
+    FH.sfx("button", 1, 1.2)
+    setOpen(false)
+end)
+
+FH.UI.InputBegan:Connect(function(i, gp)
+    if gp then return end
+    if i.KeyCode == Enum.KeyCode.RightShift and not FH.UI:GetFocusedTextBox() then
+        setOpen(not fr.Visible)
+    end
+end)
+
+local drag, ds, sp = false, nil, nil
+tb.InputBegan:Connect(function(i)
+    if isPress(i) then drag = true; ds = i.Position; sp = fr.Position end
+end)
+tb.InputEnded:Connect(function(i)
+    if isPress(i) then drag = false end
+end)
+FH.UI.InputChanged:Connect(function(i)
+    if drag and isMove(i) then
+        local s = us.Scale > 0 and us.Scale or 1
+        local d = (i.Position - ds) / s
+        local cam = workspace.CurrentCamera
+        local vp = cam and (cam.ViewportSize / s) or Vector2.new(800, 600)
+        local limX, limY = vp.X / 2 - 40, vp.Y / 2 - 30
+        fr.Position = UDim2.new(sp.X.Scale, math.clamp(sp.X.Offset + d.X, -limX, limX), sp.Y.Scale, math.clamp(sp.Y.Offset + d.Y, -limY, limY))
+    end
+end)
+
+local toastHolder = new("Frame", {Name = "Toasts", Size = UDim2.new(0, 250, 0, 260), Position = UDim2.new(1, -14, 0, 16), AnchorPoint = Vector2.new(1, 0), BackgroundTransparency = 1}, sg)
+new("UIListLayout", {Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Top, SortOrder = Enum.SortOrder.LayoutOrder}, toastHolder)
+local toastN = 0
+FH.notify = function(title, msg, kind)
+    local col = (kind == "on" and C.success) or (kind == "off" and C.danger) or C.accent
+    toastN = toastN + 1
+    local kids = {}
+    for _, k in ipairs(toastHolder:GetChildren()) do
+        if k:IsA("CanvasGroup") then table.insert(kids, k) end
+    end
+    if #kids >= 4 then kids[1]:Destroy() end
+    local t = new("CanvasGroup", {Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = C.bg_panel, BorderSizePixel = 0, GroupTransparency = 1, LayoutOrder = toastN}, toastHolder)
+    corner(t, 12)
+    stroke(t, col, 1.5, 0.35)
+    local bar = new("Frame", {Size = UDim2.new(0, 4, 1, -14), Position = UDim2.new(0, 8, 0, 7), BackgroundColor3 = col, BorderSizePixel = 0}, t)
+    round(bar)
+    new("TextLabel", {
+        Size = UDim2.new(1, -28, 0, 18), Position = UDim2.new(0, 22, 0, 6), BackgroundTransparency = 1, Text = title,
+        TextColor3 = C.text, Font = Enum.Font.GothamBlack, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd
+    }, t)
+    new("TextLabel", {
+        Size = UDim2.new(1, -28, 0, 14), Position = UDim2.new(0, 22, 0, 24), BackgroundTransparency = 1, Text = msg,
+        TextColor3 = col, Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd
+    }, t)
+    tween(t, 0.25, {GroupTransparency = 0})
+    task.delay(2.2, function()
+        if not t.Parent then return end
+        tween(t, 0.3, {GroupTransparency = 1})
+        task.wait(0.32)
+        t:Destroy()
+    end)
+end
+
+local welcomed = false
+fr:GetPropertyChangedSignal("Visible"):Connect(function()
+    if fr.Visible and not welcomed then
+        welcomed = true
+        task.delay(0.8, function()
+            FH.notify("Welcome back", "Tap FH or press RightShift to toggle", "info")
+        end)
+    end
+end)
+
+local TABS = {"ESP", "Halloween", "Scientist", "Sasha Autopilot", "Class A", "Class S", "Experiment", "Extra Stuff", "Utilities", "Sasha Chat", "Features"}
+local TAB_DESC = {
+    ["ESP"] = "See tasks, players and lighting through walls",
+    ["Halloween"] = "Seasonal candy tools",
+    ["Scientist"] = "Task helpers and round tools",
+    ["Sasha Autopilot"] = "Sasha plays a full round for you",
+    ["Class A"] = "Healing abilities and team support",
+    ["Class S"] = "Aiming and shooting assistance",
+    ["Experiment"] = "Killer-side combat tools",
+    ["Extra Stuff"] = "Movement, music and privacy",
+    ["Utilities"] = "Performance, themes, backups and more",
+    ["Sasha Chat"] = "Talk with Sasha, offline and pre-written",
+    ["Features"] = "A guide to every feature and how to use it"
+}
+local TAB_COLORS = {
+    Color3.fromRGB(255, 105, 180), Color3.fromRGB(255, 150, 60), Color3.fromRGB(110, 255, 150),
+    Color3.fromRGB(80, 230, 220), Color3.fromRGB(90, 170, 255), Color3.fromRGB(255, 80, 100),
+    Color3.fromRGB(180, 120, 255), Color3.fromRGB(255, 220, 90), Color3.fromRGB(200, 200, 210),
+    Color3.fromRGB(255, 200, 80), Color3.fromRGB(240, 240, 255)
+}
+
+local side = new("Frame", {Name = "Sidebar", Size = UDim2.new(0, 120, 1, -60), Position = UDim2.new(0, 8, 0, 52), BackgroundColor3 = C.bg_dark, BackgroundTransparency = 0.45, BorderSizePixel = 0}, fr)
+corner(side, 14)
+stroke(side, C.border, 1, 0.85)
+
+local sb = new("ScrollingFrame", {
+    Name = "Tabs", Size = UDim2.new(1, -8, 1, -58), Position = UDim2.new(0, 4, 0, 6), BackgroundTransparency = 1,
+    BorderSizePixel = 0, ScrollBarThickness = 0, CanvasSize = UDim2.new(0, 0, 0, #TABS * 36)
+}, side)
+FH.sb = sb
+
+local hl = new("Frame", {Size = UDim2.new(1, 0, 0, 32), Position = UDim2.new(0, 0, 0, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 1}, sb)
+corner(hl, 10)
+local hlGrad = grad(hl, C.accent, C.accent3, 0)
+stroke(hl, WHITE, 1, 0.7)
+
+local prof = new("Frame", {Size = UDim2.new(1, -10, 0, 42), Position = UDim2.new(0, 5, 1, -47), BackgroundColor3 = C.bg_card, BackgroundTransparency = 0.3, BorderSizePixel = 0}, side)
+corner(prof, 12)
+local avatar = new("ImageLabel", {Size = UDim2.new(0, 28, 0, 28), Position = UDim2.new(0, 7, 0.5, -14), BackgroundColor3 = C.bg_dark, BorderSizePixel = 0, Image = ""}, prof)
+round(avatar)
+stroke(avatar, C.accent, 1.5, 0.2)
+FH.profileAvatar = avatar
+new("TextLabel", {
+    Name = "ProfileName", Size = UDim2.new(1, -46, 0, 16), Position = UDim2.new(0, 41, 0, 6), BackgroundTransparency = 1, Text = FH.LP.DisplayName,
+    TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd
+}, prof)
+local onlineDot = new("Frame", {Size = UDim2.new(0, 6, 0, 6), Position = UDim2.new(0, 42, 0, 27), BackgroundColor3 = C.success, BorderSizePixel = 0}, prof)
+round(onlineDot)
+new("TextLabel", {
+    Size = UDim2.new(1, -56, 0, 12), Position = UDim2.new(0, 52, 0, 24), BackgroundTransparency = 1, Text = "Online",
+    TextColor3 = C.text_sub, Font = Enum.Font.Gotham, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left
+}, prof)
+task.spawn(function()
+    local ok, img = pcall(function()
+        return FH.PL:GetUserThumbnailAsync(FH.LP.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+    end)
+    if ok and img then avatar.Image = img end
+end)
+
+local pn = new("Frame", {Name = "Panel", Size = UDim2.new(1, -144, 1, -60), Position = UDim2.new(0, 136, 0, 52), BackgroundColor3 = C.bg_dark, BackgroundTransparency = 0.45, BorderSizePixel = 0}, fr)
+corner(pn, 14)
+stroke(pn, C.border, 1, 0.85)
+FH.pn = pn
+
+local pnTitle = new("TextLabel", {
+    Size = UDim2.new(1, -90, 0, 22), Position = UDim2.new(0, 14, 0, 6), BackgroundTransparency = 1,
+    Text = "ESP", TextColor3 = WHITE, Font = Enum.Font.GothamBlack, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left
+}, pn)
+grad3(pnTitle, 0)
+local pnSub = new("TextLabel", {
+    Size = UDim2.new(1, -90, 0, 14), Position = UDim2.new(0, 14, 0, 26), BackgroundTransparency = 1,
+    Text = TAB_DESC["ESP"], TextColor3 = C.text_sub, Font = Enum.Font.Gotham, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd
+}, pn)
+
+local cntChip = new("Frame", {Size = UDim2.new(0, 56, 0, 20), Position = UDim2.new(1, -66, 0, 8), BackgroundColor3 = C.accent, BackgroundTransparency = 0.82, BorderSizePixel = 0}, pn)
+round(cntChip)
+stroke(cntChip, C.accent, 1, 0.5)
+local cntText = new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "0 ON", TextColor3 = C.accent4, Font = Enum.Font.GothamBold, TextSize = 10}, cntChip)
+
+local searchBar = new("Frame", {Size = UDim2.new(1, -24, 0, 28), Position = UDim2.new(0, 12, 0, 46), BackgroundColor3 = C.bg_card, BackgroundTransparency = 0.3, BorderSizePixel = 0}, pn)
+corner(searchBar, 10)
+local searchStroke = stroke(searchBar, C.border, 1, 0.8)
+local lens = new("Frame", {Size = UDim2.new(0, 10, 0, 10), Position = UDim2.new(0, 11, 0.5, -6), BackgroundTransparency = 1}, searchBar)
+round(lens)
+stroke(lens, C.text_sub, 1.5, 0)
+local handle = new("Frame", {Size = UDim2.new(0, 5, 0, 1.5), Position = UDim2.new(0, 19, 0.5, 4), BackgroundColor3 = C.text_sub, BorderSizePixel = 0, Rotation = 45}, searchBar)
+local searchBox = new("TextBox", {
+    Size = UDim2.new(1, -40, 1, 0), Position = UDim2.new(0, 32, 0, 0), BackgroundTransparency = 1, Text = "",
+    PlaceholderText = "Search features...", PlaceholderColor3 = C.text_sub, TextColor3 = C.text, Font = Enum.Font.GothamBold,
+    TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false
+}, searchBar)
+searchBox.Focused:Connect(function() tween(searchStroke, 0.15, {Color = C.accent, Transparency = 0.2}) end)
+searchBox.FocusLost:Connect(function() tween(searchStroke, 0.15, {Color = C.border, Transparency = 0.8}) end)
+
+local pnLine = new("Frame", {Size = UDim2.new(1, -28, 0, 1), Position = UDim2.new(0, 14, 0, 80), BackgroundColor3 = WHITE, BackgroundTransparency = 0.5, BorderSizePixel = 0}, pn)
+grad(pnLine, C.accent, C.accent3, 0)
+
+local oc = new("ScrollingFrame", {
+    Name = "Options", Size = UDim2.new(1, -12, 1, -90), Position = UDim2.new(0, 6, 0, 86), BackgroundTransparency = 1,
+    BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = C.accent, CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y
+}, pn)
+new("UIListLayout", {Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder}, oc)
+new("UIPadding", {PaddingRight = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4), PaddingTop = UDim.new(0, 2)}, oc)
+FH.oc = oc
+
+local emptyLabel = new("TextLabel", {
+    Size = UDim2.new(1, -20, 0, 30), Position = UDim2.new(0, 10, 0.5, 20), BackgroundTransparency = 1,
+    Text = "No results found", TextColor3 = C.text_sub, Font = Enum.Font.GothamBold, TextSize = 13, Visible = false
+}, pn)
+
+local function applyFilter()
+    local q = string.lower(searchBox.Text)
+    local any, total = false, 0
+    for _, ch in ipairs(oc:GetChildren()) do
+        local nm = ch:GetAttribute("FH_Name")
+        if nm then
+            total = total + 1
+            local show = q == "" or string.find(string.lower(nm), q, 1, true) ~= nil
+            ch.Visible = show
+            if show then any = true end
+        elseif ch:GetAttribute("FH_Section") then
+            ch.Visible = (q == "")
+        end
+    end
+    emptyLabel.Visible = (q ~= "" and total > 0 and not any)
+end
+searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
+
+local activeCount = 0
+local function refreshCount()
+    cntText.Text = activeCount .. " ON"
+end
+FH._idx = 0
+
+local function entrance(o)
+    FH._idx = FH._idx + 1
+    local d = math.min(FH._idx, 12) * 0.035
+    local sc = new("UIScale", {Scale = 0.92}, o)
+    o.GroupTransparency = 1
+    task.delay(d, function()
+        if o.Parent then
+            tween(o, 0.3, {GroupTransparency = 0})
+            tween(sc, 0.35, {Scale = 1}, Enum.EasingStyle.Back)
+        end
+    end)
+end
+
+local function ripple(par, x, y, col)
+    local r = new("Frame", {
+        Size = UDim2.new(0, 0, 0, 0), Position = UDim2.new(0, x, 0, y), AnchorPoint = Vector2.new(.5, .5),
+        BackgroundColor3 = col, BackgroundTransparency = 0.55, BorderSizePixel = 0
+    }, par)
+    round(r)
+    tween(r, 0.5, {Size = UDim2.new(0, 240, 0, 240), BackgroundTransparency = 1})
+    task.delay(0.55, function() r:Destroy() end)
+end
+
+FH.UIKit = {new = new, corner = corner, round = round, stroke = stroke, grad = grad, grad3 = grad3, tween = tween, entrance = entrance, ripple = ripple}
+
+FH.animar = function(obj)
+    local st = obj:FindFirstChildOfClass("UIStroke")
+    local baseBg = obj.BackgroundTransparency
+    local baseSt = st and st.Transparency
+    obj.MouseEnter:Connect(function()
+        if baseBg < 1 then tween(obj, 0.12, {BackgroundTransparency = math.max(0, baseBg - 0.12)}) end
+        if st then tween(st, 0.12, {Transparency = math.max(0, baseSt - 0.3)}) end
+        pcall(FH.sfx, "hover", 0.2, 1)
+    end)
+    obj.MouseLeave:Connect(function()
+        if baseBg < 1 then tween(obj, 0.12, {BackgroundTransparency = baseBg}) end
+        if st then tween(st, 0.12, {Transparency = baseSt}) end
+    end)
+end
+
+FH.crearSeccion = function(titulo)
+    local f = new("Frame", {Size = UDim2.new(1, -6, 0, 18), BackgroundTransparency = 1}, oc)
+    f:SetAttribute("FH_Section", true)
+    new("TextLabel", {
+        Size = UDim2.new(0, 120, 1, 0), Position = UDim2.new(0, 4, 0, 0), BackgroundTransparency = 1, Text = string.upper(titulo),
+        TextColor3 = C.text_sub, Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left
+    }, f)
+    new("Frame", {Size = UDim2.new(1, -130, 0, 1), Position = UDim2.new(0, 126, 0.5, 0), BackgroundColor3 = C.border, BackgroundTransparency = 0.8, BorderSizePixel = 0}, f)
+end
+
+local ON_BG = Color3.fromRGB(66, 26, 74)
+
+FH.crearOpcion = function(nombre, cb)
+    local o = new("CanvasGroup", {Size = UDim2.new(1, -6, 0, 44), BackgroundColor3 = C.bg_card, BackgroundTransparency = 0.1, BorderSizePixel = 0}, oc)
+    o:SetAttribute("FH_Name", nombre)
+    corner(o, 12)
+    local s = stroke(o, C.border, 1, 0.7)
+
+    local bar = new("Frame", {Size = UDim2.new(0, 3, 1, -16), Position = UDim2.new(0, 0, 0, 8), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0}, o)
+    round(bar)
+    grad(bar, C.accent, C.accent3, 90)
+
+    local hit = new("TextButton", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false}, o)
+    local l = new("TextLabel", {
+        Size = UDim2.new(1, -80, 1, 0), Position = UDim2.new(0, 16, 0, 0), BackgroundTransparency = 1, Text = nombre,
+        TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true
+    }, hit)
+
+    local sw = new("Frame", {Size = UDim2.new(0, 46, 0, 24), Position = UDim2.new(1, -58, 0.5, -12), BackgroundColor3 = C.bg_dark, BorderSizePixel = 0}, hit)
+    round(sw)
+    local sws = stroke(sw, C.border, 1.5, 0.3)
+    local swGrad = grad(sw, C.accent, C.accent3, 0)
+    swGrad.Enabled = false
+    local knob = new("Frame", {Size = UDim2.new(0, 18, 0, 18), Position = UDim2.new(0, 3, 0.5, -9), BackgroundColor3 = C.text_sub, BorderSizePixel = 0}, sw)
+    round(knob)
+
+    local es
+    if FH.pendingConfig and FH.pendingConfig[nombre] ~= nil then
+        es = FH.pendingConfig[nombre] and true or false
+        FH.pendingConfig[nombre] = nil
+        if cb then pcall(cb, es) end
+    else
+        es = FH.est[nombre] or false
+    end
+    if es then activeCount = activeCount + 1; refreshCount() end
+    FH.est[nombre] = es
+
+    local function setV(on, animated)
+        local t = animated and 0.25 or 0
+        tween(knob, t, {Position = on and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9), BackgroundColor3 = on and WHITE or C.text_sub}, Enum.EasingStyle.Back)
+        swGrad.Enabled = on
+        sw.BackgroundColor3 = on and WHITE or C.bg_dark
+        tween(sws, t, {Color = on and C.accent or C.border, Transparency = on and 0 or 0.3})
+        tween(s, t, {Color = on and C.accent or C.border, Transparency = on and 0.4 or 0.7})
+        tween(o, t, {BackgroundColor3 = on and ON_BG or C.bg_card})
+        tween(bar, t, {BackgroundTransparency = on and 0 or 1})
+    end
+    setV(es, false)
+
+    hit.MouseButton1Click:Connect(function()
+        local newState = not es
+        if newState and cb then
+            local ok, res, reason = pcall(cb, true)
+            if ok and res == false then
+                FH.sfx("toggle_off")
+                s.Color = C.danger
+                s.Transparency = 0.1
+                tween(s, 0.6, {Color = C.border, Transparency = 0.7})
+                FH.notify(nombre, reason or "Unavailable right now", "off")
+                return
+            end
+        elseif cb then
+            pcall(cb, false)
+        end
+        es = newState
+        FH.est[nombre] = es
+        activeCount = activeCount + (es and 1 or -1)
+        refreshCount()
+        setV(es, true)
+        FH.sfx(es and "toggle_on" or "toggle_off")
+        local sc = us.Scale > 0 and us.Scale or 1
+        ripple(o, (sw.AbsolutePosition.X - o.AbsolutePosition.X + sw.AbsoluteSize.X / 2) / sc, (sw.AbsolutePosition.Y - o.AbsolutePosition.Y + sw.AbsoluteSize.Y / 2) / sc, es and C.accent or C.text_sub)
+        FH.notify(nombre, es and "Enabled" or "Disabled", es and "on" or "off")
+    end)
+    hit.MouseEnter:Connect(function() tween(l, 0.12, {TextColor3 = WHITE}) end)
+    hit.MouseLeave:Connect(function() tween(l, 0.12, {TextColor3 = C.text}) end)
+
+    entrance(o)
+end
+
+FH.crearBotonAccion = function(nombre, onFire)
+    local b = new("CanvasGroup", {Size = UDim2.new(1, -6, 0, 40), BackgroundColor3 = C.bg_card, BackgroundTransparency = 0.1, BorderSizePixel = 0}, oc)
+    b:SetAttribute("FH_Name", nombre)
+    corner(b, 12)
+    local bs = stroke(b, C.border, 1, 0.7)
+    local hit = new("TextButton", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false}, b)
+    new("TextLabel", {
+        Size = UDim2.new(1, -54, 1, 0), Position = UDim2.new(0, 16, 0, 0), BackgroundTransparency = 1, Text = nombre,
+        TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left
+    }, hit)
+    local arrow = new("TextLabel", {
+        Size = UDim2.new(0, 24, 1, 0), Position = UDim2.new(1, -34, 0, 0), BackgroundTransparency = 1, Text = ">",
+        TextColor3 = C.accent, Font = Enum.Font.GothamBlack, TextSize = 17
+    }, hit)
+    hit.MouseButton1Click:Connect(function()
+        FH.sfx("button", 2, 1.3)
+        local sc = us.Scale > 0 and us.Scale or 1
+        ripple(b, (b.AbsoluteSize.X - 24) / sc, b.AbsoluteSize.Y / sc / 2, C.accent)
+        pcall(onFire)
+    end)
+    hit.MouseEnter:Connect(function()
+        tween(bs, 0.12, {Transparency = 0.3, Color = C.accent})
+        tween(arrow, 0.15, {Position = UDim2.new(1, -28, 0, 0)})
+    end)
+    hit.MouseLeave:Connect(function()
+        tween(bs, 0.12, {Transparency = 0.7, Color = C.border})
+        tween(arrow, 0.15, {Position = UDim2.new(1, -34, 0, 0)})
+    end)
+    entrance(b)
+end
+
+local tabs = {}
+FH.tabs = tabs
+FH.pestana = "ESP"
+
+local function mkTab(n, idx)
+    local y = (idx - 1) * 36
+    local t = new("TextButton", {
+        Size = UDim2.new(1, 0, 0, 32), Position = UDim2.new(0, 0, 0, y), BackgroundColor3 = WHITE, BackgroundTransparency = 1,
+        Text = "", BorderSizePixel = 0, AutoButtonColor = false, ZIndex = 2
+    }, sb)
+    corner(t, 10)
+    local dot = new("Frame", {Size = UDim2.new(0, 8, 0, 8), Position = UDim2.new(0, 11, 0.5, -4), BackgroundColor3 = TAB_COLORS[idx], BorderSizePixel = 0}, t)
+    round(dot)
+    local l = new("TextLabel", {
+        Size = UDim2.new(1, -30, 1, 0), Position = UDim2.new(0, 28, 0, 0), BackgroundTransparency = 1, Text = n,
+        TextColor3 = C.text_sub, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left
+    }, t)
+
+    local selected, ck = false, false
+    local function setSt(s)
+        selected = (s == "sel")
+        tween(l, 0.2, {TextColor3 = selected and WHITE or C.text_sub})
+        tween(dot, 0.2, {BackgroundColor3 = selected and WHITE or TAB_COLORS[idx]})
+        if selected then
+            tween(hl, 0.35, {Position = UDim2.new(0, 0, 0, y)}, Enum.EasingStyle.Quint)
+            tween(t, 0.1, {BackgroundTransparency = 1})
+        end
+    end
+
+    t.MouseButton1Click:Connect(function()
+        if ck or FH.pestana == n then return end
+        ck = true
+        FH.sfx("tab_switch", 2, 1)
+        if tabs[FH.pestana] then tabs[FH.pestana].S("dese") end
+        FH.pestana = n
+        pnTitle.Text = string.upper(n)
+        pnSub.Text = TAB_DESC[n] or ""
+        cntChip.Visible = (n ~= "Features" and n ~= "Sasha Chat")
+        setSt("sel")
+        task.spawn(function() pcall(FH.panel) end)
+        task.delay(.3, function() ck = false end)
+    end)
+    t.MouseEnter:Connect(function()
+        if not selected then tween(t, 0.12, {BackgroundTransparency = 0.9}) end
+    end)
+    t.MouseLeave:Connect(function()
+        if not selected then tween(t, 0.12, {BackgroundTransparency = 1}) end
+    end)
+
+    tabs[n] = {S = setSt}
+end
+
+for i, n in ipairs(TABS) do mkTab(n, i) end
+if tabs["ESP"] then tabs["ESP"].S("sel") end
+pnTitle.Text = "ESP"
+
+FH.getExperiment = function()
+    for _, p in ipairs(FH.PL:GetPlayers()) do
+        if p.Character then
+            local exp = p.Character:FindFirstChild("Experiment")
+            if exp and exp.Value == true then return p end
+        end
+    end
+    return nil
+end
+
+FH.isKiller = function(m)
+    local exp = FH.getExperiment()
+    return exp and exp.Character == m
+end
+
+FH.nearest = function(maxD)
+    maxD = maxD or math.huge
+    local mc = FH.LP.Character
+    if not mc then return nil end
+    local mh = mc:FindFirstChild("HumanoidRootPart")
+    if not mh then return nil end
+    local b, bd = nil, maxD
+    for _, p in ipairs(FH.PL:GetPlayers()) do
+        if p ~= FH.LP and p.Character then
+            local ch = p.Character
+            local h = ch:FindFirstChildOfClass("Humanoid")
+            local hr = ch:FindFirstChild("HumanoidRootPart")
+            if h and h.Health > 0 and hr then
+                local d = (mh.Position - hr.Position).Magnitude
+                if d < bd then
+                    bd = d
+                    b = {Player = p, Char = ch, HRP = hr}
+                end
+            end
+        end
+    end
+    return b
+end
+
+FH.injPlayer = function(maxD)
+    maxD = maxD or 9999
+    local mc = FH.LP.Character
+    if not mc then return nil end
+    local mh = mc:FindFirstChild("HumanoidRootPart")
+    if not mh then return nil end
+    local b, bd = nil, maxD
+    for _, p in ipairs(FH.PL:GetPlayers()) do
+        if p ~= FH.LP and p.Character then
+            local ch = p.Character
+            local h = ch:FindFirstChildOfClass("Humanoid")
+            local hr = ch:FindFirstChild("HumanoidRootPart")
+            if h and hr and h.Health > 0 and h.Health < h.MaxHealth then
+                local ex = p:FindFirstChild("Experiment")
+                if not (ex and ex.Value == true) then
+                    local d = (mh.Position - hr.Position).Magnitude
+                    if d < bd then
+                        bd = d
+                        b = p
+                    end
+                end
+            end
+        end
+    end
+    return b
+end
+
+FH.panel = function()
+    FH._idx = 0
+    activeCount = 0
+    refreshCount()
+    searchBox.Text = ""
+    emptyLabel.Visible = false
+    for _, h in ipairs(FH.oc:GetChildren()) do
+        if not (h:IsA("UIListLayout") or h:IsA("UIPadding")) then h:Destroy() end
+    end
+    FH.oc.CanvasPosition = Vector2.new(0, 0)
+end
+
+local orbHolder = new("Frame", {Name = "Toggle", Size = UDim2.new(0, 52, 0, 52), Position = UDim2.new(0, 14, 0, 120), BackgroundTransparency = 1, BorderSizePixel = 0}, sg)
+local orbScale = new("UIScale", {Scale = 1}, orbHolder)
+
+for k = 1, 2 do
+    local ringO = new("Frame", {Size = UDim2.new(0, 52, 0, 52), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(.5, .5), BackgroundTransparency = 1, ZIndex = 1}, orbHolder)
+    round(ringO)
+    local rs = stroke(ringO, C.accent, 2, 0.3)
+    task.delay((k - 1) * 1, function()
+        if ringO.Parent then
+            TW:Create(ringO, TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, -1, false, 0), {Size = UDim2.new(0, 92, 0, 92)}):Play()
+            TW:Create(rs, TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, -1, false, 0), {Transparency = 1}):Play()
+        end
+    end)
+end
+
+local orb = new("CanvasGroup", {Name = "Face", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 2}, orbHolder)
+round(orb)
+
+local rim = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 5}, orbHolder)
+round(rim)
+local orbStroke = stroke(rim, WHITE, 2, 0.5)
+
+local orbGrad = grad(orb, C.accent, C.accent3, 45)
+loopTween(orbGrad, 3, {Rotation = 405}, Enum.EasingStyle.Linear, false)
+new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "FH", TextColor3 = WHITE, Font = Enum.Font.GothamBlack, TextSize = 20, ZIndex = 2}, orb)
+
+local lockBadge = new("Frame", {Size = UDim2.new(0, 20, 0, 20), Position = UDim2.new(1, -6, 0, -4), BackgroundColor3 = C.bg_dark, BorderSizePixel = 0, Visible = false, ZIndex = 6}, orbHolder)
+round(lockBadge)
+stroke(lockBadge, C.accent, 1.5, 0)
+local shackle = new("Frame", {Size = UDim2.new(0, 7, 0, 7), Position = UDim2.new(0.5, -3.5, 0, 3), BackgroundTransparency = 1, ZIndex = 7}, lockBadge)
+corner(shackle, 3)
+stroke(shackle, WHITE, 1.5, 0)
+local lockBody = new("Frame", {Size = UDim2.new(0, 10, 0, 7), Position = UDim2.new(0.5, -5, 0, 9), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 7}, lockBadge)
+corner(lockBody, 2)
+
+FH.setOrbLocked = function(v)
+    FH.lockOrb = v and true or false
+    lockBadge.Visible = FH.lockOrb
+    tween(orbStroke, 0.25, {Transparency = FH.lockOrb and 0 or 0.5, Thickness = FH.lockOrb and 3 or 2})
+end
+
+local obtn = new("TextButton", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 8}, orbHolder)
+
+local dragB, dStart, bStart, moved = false, nil, nil, false
+obtn.InputBegan:Connect(function(i)
+    if isPress(i) then
+        dragB = true; moved = false; dStart = i.Position; bStart = orbHolder.Position
+        tween(orbScale, 0.1, {Scale = 0.9})
+    end
+end)
+obtn.InputEnded:Connect(function(i)
+    if isPress(i) then
+        dragB = false
+        tween(orbScale, 0.2, {Scale = 1}, Enum.EasingStyle.Back)
+    end
+end)
+FH.UI.InputChanged:Connect(function(i)
+    if dragB and isMove(i) and not FH.lockOrb then
+        local d = i.Position - dStart
+        if d.Magnitude > 8 then moved = true end
+        if moved then
+            local s = us.Scale > 0 and us.Scale or 1
+            local cam = workspace.CurrentCamera
+            local vp = cam and (cam.ViewportSize / s) or Vector2.new(800, 600)
+            orbHolder.Position = UDim2.new(0, math.clamp(bStart.X.Offset + d.X / s, 0, vp.X - 52), 0, math.clamp(bStart.Y.Offset + d.Y / s, 0, vp.Y - 52))
+        end
+    end
+end)
+obtn.MouseButton1Click:Connect(function()
+    if moved then return end
+    FH.sfx("button", 1, 1.2)
+    setOpen(not fr.Visible)
+end)
+
+local wmGui = new("ScreenGui", {
+    Name = "FH_Watermark",
+    IgnoreGuiInset = true,
+    DisplayOrder = 1000,
+    ResetOnSpawn = false
+}, parent)
+
+FH.watermarkGui = wmGui
+
+local wmPill = new("Frame", {
+    Size = UDim2.new(0, 400, 0, 20),
+    Position = UDim2.new(1, -8, 1, -38),
+    AnchorPoint = Vector2.new(1, 1),
+    BackgroundColor3 = Color3.new(0, 0, 0),
+    BackgroundTransparency = 0.45,
+    BorderSizePixel = 0
+}, wmGui)
+
+corner(wmPill, 6)
+wmPill.Active = false
+
+local wmLabel = new("TextLabel", {
+    Size = UDim2.new(1, -10, 1, 0),
+    Position = UDim2.new(0, 5, 0, 0),
+    BackgroundTransparency = 1,
+    Text = "Fatasses Hub | YouTube: @SashaABigLesebanese",
+    TextColor3 = Color3.new(1, 1, 1),
+    TextStrokeTransparency = 0.5,
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    TextYAlignment = Enum.TextYAlignment.Center
+}, wmPill)
+
+wmLabel.Active = false
+
+FH.connections = FH.connections or {}
+FH.track = function(conn)
+    table.insert(FH.connections, conn)
+    return conn
+end
+
+FH.cleanup = function()
+    FH.aiScientist = false
+    FH.aiClassS = false
+    FH.aiClassA = false
+    FH.sashaAutoActivate = false
+    FH.sashaClassSAuto = false
+    FH.sashaClassAAuto = false
+    for k in pairs(FH.on) do FH.on[k] = false end
+    for _, conn in ipairs(FH.connections) do
+        pcall(function() conn:Disconnect() end)
+    end
+    FH.connections = {}
+    if FH.watermarkGui then pcall(function() FH.watermarkGui:Destroy() end) end
+    if FH.sg then pcall(function() FH.sg:Destroy() end) end
+    if FH.ls then pcall(function() FH.ls:Destroy() end) end
+    getgenv().FH = nil
+end
+
+FH.themeGrads = {title = tlGrad, header = hLineGrad, border = frStrokeGrad, tab = hlGrad, orb = orbGrad}
+FH.THEMES = {
+    Pink = {accent = Color3.fromRGB(255, 105, 180), accent3 = Color3.fromRGB(150, 110, 255)},
+    Blue = {accent = Color3.fromRGB(70, 150, 255), accent3 = Color3.fromRGB(90, 220, 255)},
+    Green = {accent = Color3.fromRGB(80, 230, 140), accent3 = Color3.fromRGB(60, 200, 255)},
+    Purple = {accent = Color3.fromRGB(175, 100, 255), accent3 = Color3.fromRGB(255, 110, 220)},
+    Red = {accent = Color3.fromRGB(255, 90, 90), accent3 = Color3.fromRGB(255, 170, 60)},
+}
+FH.applyTheme = function(name)
+    local t = FH.THEMES[name]
+    if not t then return end
+    C.accent, C.accent3 = t.accent, t.accent3
+    C.accent4 = t.accent:Lerp(Color3.new(1, 1, 1), 0.35)
+    C.border = t.accent:Lerp(Color3.new(1, 1, 1), 0.3)
+    for _, g in pairs(FH.themeGrads) do
+        if g and g.Parent then g.Color = ColorSequence.new(t.accent, t.accent3) end
+    end
+    if FH.panel then pcall(FH.panel) end
+    if FH.notify then FH.notify("Theme", name .. " applied", "info") end
+end
+
+FH.panel()
+FH.p1 = true
