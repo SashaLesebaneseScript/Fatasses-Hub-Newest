@@ -1,15 +1,20 @@
 --[[
     FATASSES HUB - MAIN GUI
-    Crea la ventana base con pestañas, X (solo oculta) y botón flotante arrastrable.
+    Corregido: sin :Fire() en RBXScriptSignal.
+    Animaciones: apertura elástica, cierre, botón flotante con pulso/hover,
+    pestañas animadas, páginas con slide/fade, toggles/buttons/sliders animados.
 ]]
 
 local Hub = _G.FH_Hub
 if not Hub then return end
 
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Theme = Hub.Theme
 local State = Hub.State
 local U = Hub.Utils
 local ParentGui = Hub.ParentGui
+local SoundIDs = Hub.SoundIDs
 
 local sg = Instance.new("ScreenGui")
 sg.Name = "FH_MainGUI"
@@ -27,6 +32,7 @@ main.Position = UDim2.fromScale(0.5, 0.5)
 main.Size = UDim2.new(0.64, 0, 0.74, 0)
 main.BackgroundColor3 = Theme.Bg
 main.BorderSizePixel = 0
+main.Visible = false
 main.Parent = sg
 
 local aspect = Instance.new("UIAspectRatioConstraint")
@@ -36,6 +42,19 @@ aspect.Parent = main
 
 U.MakeCorner(main, 18)
 U.MakeStroke(main, Theme.Pink, 2, 0.15)
+
+-- Responsive scale para móviles
+local uiScale = Instance.new("UIScale")
+uiScale.Scale = 1
+uiScale.Parent = main
+
+local function updateScale()
+    local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+    local s = math.clamp(vp.Y / 820, 0.58, 1)
+    uiScale.Scale = s
+end
+updateScale()
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 
 -- Barra superior
 local topBar = Instance.new("Frame")
@@ -48,7 +67,7 @@ U.MakeCorner(topBar, 18)
 local hubTitle = U.MakeLabel(topBar, "FATASSES HUB", UDim2.fromOffset(160, 42), Theme.Pink, Enum.Font.GothamBlack)
 hubTitle.Position = UDim2.fromOffset(18, 0)
 
--- X solo oculta la GUI
+-- X solo oculta la GUI con animación
 local closeBtn = Instance.new("TextButton")
 closeBtn.AnchorPoint = Vector2.new(1, 0.5)
 closeBtn.Position = UDim2.new(1, -10, 0.5, 0)
@@ -59,10 +78,27 @@ closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 closeBtn.Font = Enum.Font.GothamBlack
 closeBtn.TextSize = 14
 closeBtn.BorderSizePixel = 0
+closeBtn.AutoButtonColor = false
 closeBtn.Parent = topBar
 U.MakeCorner(closeBtn, 8)
-closeBtn.MouseButton1Click:Connect(function()
-    sg.Enabled = false
+
+local function hideMain()
+    U.PlaySound(SoundIDs.ToggleOff, 0.3, 0.95)
+    local targetSize = UDim2.new(0.45, 0, 0.52, 0)
+    TweenService:Create(main, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+        Size = targetSize
+    }):Play()
+    task.wait(0.18)
+    main.Visible = false
+    main.Size = UDim2.new(0.64, 0, 0.74, 0)
+end
+
+closeBtn.MouseButton1Click:Connect(hideMain)
+closeBtn.MouseEnter:Connect(function()
+    TweenService:Create(closeBtn, TweenInfo.new(0.1), { Size = UDim2.fromOffset(34, 34) }):Play()
+end)
+closeBtn.MouseLeave:Connect(function()
+    TweenService:Create(closeBtn, TweenInfo.new(0.1), { Size = UDim2.fromOffset(30, 30) }):Play()
 end)
 
 -- Pestañas laterales
@@ -100,19 +136,38 @@ content.CanvasSize = UDim2.new(0, 0, 0, 0)
 content.Parent = main
 U.MakeCorner(content, 12)
 
-local contentLayout = Instance.new("UIListLayout")
-contentLayout.Padding = UDim.new(0, 6)
-contentLayout.SortOrder = Enum.SortOrder.LayoutOrder
-contentLayout.Parent = content
-
-local contentPad = Instance.new("UIPadding")
-contentPad.PaddingTop = UDim.new(0, 8)
-contentPad.PaddingLeft = UDim.new(0, 8)
-contentPad.PaddingRight = UDim.new(0, 8)
-contentPad.PaddingBottom = UDim.new(0, 8)
-contentPad.Parent = content
-
 local pages = {}
+local tabButtons = {}
+local currentTab = nil
+
+local function selectTab(name)
+    if currentTab == name then return end
+    currentTab = name
+    U.PlaySound(SoundIDs.Click, 0.25, 1.05)
+
+    for n, page in pairs(pages) do
+        if n == name then
+            page.Visible = true
+            page.Position = UDim2.fromOffset(18, 0)
+            page.BackgroundTransparency = 0.5
+            TweenService:Create(page, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                Position = UDim2.fromOffset(0, 0)
+            }):Play()
+        else
+            page.Visible = false
+        end
+    end
+
+    for n, btn in pairs(tabButtons) do
+        local active = (n == name)
+        TweenService:Create(btn, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            BackgroundColor3 = active and Theme.Pink or Theme.Panel2,
+            Size = active and UDim2.new(1, 0, 0, 36) or UDim2.new(1, 0, 0, 32)
+        }):Play()
+    end
+
+    content.CanvasPosition = Vector2.new(0, 0)
+end
 
 local function addTab(name, order)
     local tabBtn = Instance.new("TextButton")
@@ -124,8 +179,10 @@ local function addTab(name, order)
     tabBtn.TextSize = 12
     tabBtn.LayoutOrder = order
     tabBtn.BorderSizePixel = 0
+    tabBtn.AutoButtonColor = false
     tabBtn.Parent = tabBar
     U.MakeCorner(tabBtn, 8)
+    tabButtons[name] = tabBtn
 
     local page = Instance.new("Frame")
     page.Name = name
@@ -141,48 +198,81 @@ local function addTab(name, order)
     layout.SortOrder = Enum.SortOrder.LayoutOrder
     layout.Parent = page
 
+    local pad = Instance.new("UIPadding")
+    pad.PaddingBottom = UDim.new(0, 8)
+    pad.Parent = page
+
     pages[name] = page
 
+    tabBtn.MouseEnter:Connect(function()
+        if currentTab ~= name then
+            TweenService:Create(tabBtn, TweenInfo.new(0.12), {
+                BackgroundColor3 = Theme.Panel2:Lerp(Theme.Pink, 0.25)
+            }):Play()
+        end
+    end)
+    tabBtn.MouseLeave:Connect(function()
+        if currentTab ~= name then
+            TweenService:Create(tabBtn, TweenInfo.new(0.12), {
+                BackgroundColor3 = Theme.Panel2
+            }):Play()
+        end
+    end)
     tabBtn.MouseButton1Click:Connect(function()
-        for n, p in pairs(pages) do
-            p.Visible = (n == name)
-        end
-        for _, child in ipairs(tabBar:GetChildren()) do
-            if child:IsA("TextButton") then
-                TweenService:Create(child, TweenInfo.new(0.15), {
-                    BackgroundColor3 = (child == tabBtn) and Theme.Pink or Theme.Panel2
-                }):Play()
-            end
-        end
-        content.CanvasPosition = Vector2.new(0, 0)
+        selectTab(name)
     end)
 
     return page, tabBtn
 end
 
-local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
-
--- Botón flotante (abre/cierra)
+-- Botón flotante estilo máscara ninja con animaciones
 local floatBtn = Instance.new("TextButton")
 floatBtn.Name = "FloatButton"
-floatBtn.Size = UDim2.fromOffset(48, 48)
-floatBtn.Position = UDim2.new(1, -68, 0.45, 0)
+floatBtn.Size = UDim2.fromOffset(52, 52)
+floatBtn.Position = UDim2.new(1, -72, 0.42, 0)
 floatBtn.BackgroundColor3 = Theme.Bg
 floatBtn.Text = "🥷"
 floatBtn.TextColor3 = Theme.Pink
 floatBtn.Font = Enum.Font.GothamBlack
-floatBtn.TextSize = 22
+floatBtn.TextSize = 24
 floatBtn.BorderSizePixel = 0
 floatBtn.Active = true
+floatBtn.AutoButtonColor = false
 floatBtn.Parent = sg
-U.MakeCorner(floatBtn, 12)
-U.MakeStroke(floatBtn, Theme.Cyan, 2, 0.1)
+U.MakeCorner(floatBtn, 14)
+U.MakeStroke(floatBtn, Theme.Cyan, 2.2, 0.05)
 
+-- Pulso idle del botón flotante
+task.spawn(function()
+    local baseStroke = floatBtn:FindFirstChildOfClass("UIStroke")
+    while sg.Parent do
+        task.wait(0.03)
+        local p = (math.sin(tick() * 3) + 1) / 2
+        floatBtn.Rotation = math.sin(tick() * 1.5) * 4
+        if baseStroke then
+            baseStroke.Transparency = 0.05 + p * 0.45
+        end
+    end
+end)
+
+floatBtn.MouseEnter:Connect(function()
+    TweenService:Create(floatBtn, TweenInfo.new(0.15, Enum.EasingStyle.Back), {
+        Size = UDim2.fromOffset(60, 60)
+    }):Play()
+end)
+floatBtn.MouseLeave:Connect(function()
+    TweenService:Create(floatBtn, TweenInfo.new(0.15, Enum.EasingStyle.Back), {
+        Size = UDim2.fromOffset(52, 52)
+    }):Play()
+end)
+
+-- Arrastrar botón flotante
 local dragging, dragStart, startPos = false, nil, nil
+local moved = false
 floatBtn.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
+        moved = false
         dragStart = input.Position
         startPos = floatBtn.Position
         input.Changed:Connect(function()
@@ -195,14 +285,33 @@ end)
 UserInputService.InputChanged:Connect(function(input)
     if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
         local delta = input.Position - dragStart
+        if math.abs(delta.X) + math.abs(delta.Y) > 5 then
+            moved = true
+        end
         floatBtn.Position = UDim2.new(
             startPos.X.Scale, startPos.X.Offset + delta.X,
             startPos.Y.Scale, startPos.Y.Offset + delta.Y
         )
     end
 end)
+
+local function openMain()
+    if main.Visible then return end
+    U.PlaySound(SoundIDs.Pop, 0.32, 1.05)
+    main.Visible = true
+    main.Size = UDim2.new(0.45, 0, 0.52, 0)
+    TweenService:Create(main, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = UDim2.new(0.64, 0, 0.74, 0)
+    }):Play()
+end
+
 floatBtn.MouseButton1Click:Connect(function()
-    sg.Enabled = not sg.Enabled
+    if moved then return end
+    if main.Visible then
+        hideMain()
+    else
+        openMain()
+    end
 end)
 
 -- Pestañas
@@ -276,7 +385,7 @@ do
     U.MakeLabel(sciPage, "— Minijuegos —", UDim2.new(1, 0, 0, 24), Theme.Pink, Enum.Font.GothamBold)
     U.CreateToggle(sciPage, "Auto Patient (movimiento humano)", false, function(v) State.Scientist.AutoPatient = v end)
     U.CreateToggle(sciPage, "Insta Complete Patient", false, function(v) State.Scientist.InstaPatient = v end)
-    U.CreateToggle(sciPage, "Auto Tube", false, function(v) State.Scientist.AutoTube = v end)
+    U.CreateToggle(sciPage, "Auto Tube (resuelve caminos)", false, function(v) State.Scientist.AutoTube = v end)
     U.CreateToggle(sciPage, "Anti Fake Tubes", false, function(v) State.Scientist.AntiFakeTubes = v end)
     U.CreateToggle(sciPage, "Insta Complete Tube", false, function(v) State.Scientist.InstaTube = v end)
     U.CreateToggle(sciPage, "Auto Panel (memoria)", false, function(v) State.Scientist.AutoPanel = v end)
@@ -285,6 +394,7 @@ do
     U.MakeLabel(sciPage, "— Ronda —", UDim2.new(1, 0, 0, 24), Theme.Pink, Enum.Font.GothamBold)
     U.CreateButton(sciPage, "End Round (CompleteStep x40)", Theme.Pink, function()
         State.Scientist.EndRoundTrigger = true
+        U.Notify("End Round enviado x40", Theme.Pink)
     end)
     U.CreateToggle(sciPage, "Stop Timer (Use in Last 4 Seconds)", false, function(v) State.Scientist.StopTimer = v end)
     U.CreateToggle(sciPage, "Insta Complete All Classes", false, function(v) State.Scientist.InstaAllClasses = v end)
@@ -315,19 +425,19 @@ do
         partIndex = (partIndex % #parts) + 1
         State.ClassS.BodyPart = parts[partIndex]
         partBtn.Text = "Body Part: " .. parts[partIndex]
+        U.Notify("Body Part: " .. parts[partIndex], Theme.Gold)
     end)
 
     U.CreateToggle(classSPage, "Auto Aim", false, function(v) State.ClassS.AutoAim = v end)
     U.CreateToggle(classSPage, "Auto Un-Aim (5s fuera de vista)", false, function(v) State.ClassS.AutoUnAim = v end)
 end
 
--- Activar primera pestaña
-for _, btn in ipairs(tabBar:GetChildren()) do
-    if btn:IsA("TextButton") and btn.LayoutOrder == 1 then
-        btn.MouseButton1Click:Fire()
-    end
-end
+-- Seleccionar primera pestaña SIN usar :Fire()
+selectTab("ESP")
 
+-- Exponer ShowMainGUI al Loader
 _G.FH_Hub.ShowMainGUI = function()
     sg.Enabled = true
+    floatBtn.Visible = true
+    openMain()
 end
