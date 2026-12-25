@@ -1,6 +1,6 @@
 --[[
-    FATASSES HUB • MainGUI
-    Window, tabs, widgets. Everything else attaches to this.
+    FATASSES HUB • MainGUI • kawaii window
+    Pastel theme, spring animations, mascot, sparkles, toasts.
 ]]
 
 local Hub = getgenv().FatassesHub
@@ -14,98 +14,224 @@ local UI = Hub.UI
 
 UI.Tabs = {}
 
+--=====================================================================
+-- ANIMATION HELPERS
+--=====================================================================
+local function scaleOf(inst)
+    local s = inst:FindFirstChild("FHScale")
+    if not s then
+        s = new("UIScale", { Name = "FHScale", Parent = inst })
+    end
+    return s
+end
+
+local function hover(inst, amount)
+    local s = scaleOf(inst)
+    inst.MouseEnter:Connect(function()
+        Hub.tween(s, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = amount or 1.025 })
+    end)
+    inst.MouseLeave:Connect(function()
+        Hub.tween(s, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 })
+    end)
+end
+
+local function press(inst)
+    local s = scaleOf(inst)
+    inst.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            Hub.tween(s, TweenInfo.new(0.08), { Scale = 0.96 })
+        end
+    end)
+    inst.InputEnded:Connect(function()
+        Hub.tween(s, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+    end)
+end
+
+local function fadeIn(inst, dur)
+    inst.BackgroundTransparency = 1
+    local goal = inst.BackgroundTransparency
+    local target = 0.25
+    inst.BackgroundTransparency = 1
+    Hub.tween(inst, TweenInfo.new(dur or 0.3), { BackgroundTransparency = target })
+end
+
+-- accepts a tab or an Instance
+local function resolve(parent)
+    if typeof(parent) == "Instance" then return parent end
+    if type(parent) == "table" and parent.Content then return parent.Content end
+    return parent
+end
+
 local function makeRow(parent, h)
+    parent = resolve(parent)
     local row = new("TextButton", {
-        Size = UDim2.new(1, -14, 0, h or 34), BackgroundColor3 = T.Panel,
-        BackgroundTransparency = 0.25, AutoButtonColor = false, Text = "", Parent = parent,
+        Size = UDim2.new(1, -14, 0, h or 36), BackgroundColor3 = T.Panel,
+        BackgroundTransparency = 0.15, AutoButtonColor = false, Text = "", Parent = parent,
     })
-    new("UICorner", { CornerRadius = UDim.new(0, 8) }, row)
-    new("UIStroke", { Color = Color3.fromRGB(70, 55, 85), Thickness = 1, Transparency = 0.5 }, row)
-    new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, row)
+    new("UICorner", { CornerRadius = UDim.new(0, 12) }, row)
+    new("UIStroke", { Color = T.Lav, Thickness = 1, Transparency = 0.68 }, row)
+    new("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, row)
+    hover(row, 1.02)
+    press(row)
+    scaleOf(row).Scale = 0.94
+    Hub.tween(scaleOf(row), TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
     return row
 end
 
-function UI:Section(tab, title)
+--=====================================================================
+-- TOASTS
+--=====================================================================
+function UI:Notify(text)
+    if not self.ToastHost then return end
+    local card = new("Frame", {
+        Size = UDim2.fromOffset(190, 34), Position = UDim2.new(1, 14, 1, -46),
+        BackgroundColor3 = T.Bg2, Parent = self.ToastHost,
+    })
+    new("UICorner", { CornerRadius = UDim.new(0, 10) }, card)
+    new("UIStroke", { Color = T.Pink, Thickness = 1.5, Transparency = 0.25 }, card)
     new("TextLabel", {
-        Size = UDim2.new(1, -14, 0, 20), BackgroundTransparency = 1, Text = title,
-        TextColor3 = T.Accent, Font = Enum.Font.GothamBold, TextSize = 11,
-        TextXAlignment = Enum.TextXAlignment.Left, Parent = tab.Content,
+        Size = UDim2.new(1, -18, 1, 0), Position = UDim2.new(0, 12, 0, 0), BackgroundTransparency = 1,
+        Text = "♥ " .. text, TextColor3 = T.PinkSoft, Font = Enum.Font.GothamMedium,
+        TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Parent = card,
     })
-    new("Frame", {
-        Size = UDim2.new(1, -14, 0, 1), BackgroundColor3 = Color3.fromRGB(70, 55, 85),
-        BackgroundTransparency = 0.4, Parent = tab.Content,
+    local s = new("UIScale", { Scale = 0.6, Parent = card })
+    Hub.tween(card, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Position = UDim2.new(1, -204, 1, -46) })
+    Hub.tween(s, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+    task.delay(1.7, function()
+        Hub.tween(card, TweenInfo.new(0.25), { Position = UDim2.new(1, 14, 1, -46), BackgroundTransparency = 1 })
+        task.wait(0.3)
+        card:Destroy()
+    end)
+end
+
+--=====================================================================
+-- WIDGETS
+--=====================================================================
+function UI:Section(parent, title)
+    parent = resolve(parent)
+    local wrap = new("Frame", { Size = UDim2.new(1, -14, 0, 26), BackgroundTransparency = 1, Parent = parent })
+    local bullet = new("TextLabel", {
+        Size = UDim2.fromOffset(16, 26), BackgroundTransparency = 1, Text = "♥",
+        TextColor3 = T.Pink, TextSize = 11, Font = Enum.Font.GothamBold, Parent = wrap,
     })
+    task.spawn(function()
+        while bullet.Parent do
+            Hub.tween(bullet, TweenInfo.new(0.5, Enum.EasingStyle.Sine), { TextColor3 = T.Lav, TextSize = 13 })
+            task.wait(0.5)
+            Hub.tween(bullet, TweenInfo.new(0.5, Enum.EasingStyle.Sine), { TextColor3 = T.Pink, TextSize = 11 })
+            task.wait(0.5)
+        end
+    end)
+    new("TextLabel", {
+        Size = UDim2.new(1, -18, 0, 26), Position = UDim2.new(0, 18, 0, 0), BackgroundTransparency = 1,
+        Text = title, TextColor3 = T.PinkSoft, Font = Enum.Font.GothamBold, TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left, Parent = wrap,
+    })
+    local line = new("Frame", {
+        Size = UDim2.new(1, -14, 0, 1), BackgroundColor3 = T.Lav,
+        BackgroundTransparency = 0.72, Parent = parent,
+    })
+    Hub.tween(line, TweenInfo.new(0.5), { BackgroundTransparency = 0.55 })
 end
 
 function UI:Toggle(parent, name, default, callback)
-    local row = makeRow(parent, 34)
+    local row = makeRow(parent, 36)
     new("TextLabel", {
-        Size = UDim2.new(1, -50, 1, 0), BackgroundTransparency = 1, Text = name,
-        TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 13,
+        Size = UDim2.new(1, -56, 1, 0), BackgroundTransparency = 1, Text = name,
+        TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12.5,
         TextXAlignment = Enum.TextXAlignment.Left, Parent = row,
     })
     local pill = new("Frame", {
-        Size = UDim2.fromOffset(38, 20), Position = UDim2.new(1, -38, 0.5, -10),
-        BackgroundColor3 = Color3.fromRGB(55, 45, 65), Parent = row,
+        Size = UDim2.fromOffset(42, 22), Position = UDim2.new(1, -42, 0.5, -11),
+        BackgroundColor3 = Color3.fromRGB(74, 54, 88), Parent = row,
     })
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
+    local pillGrad = new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, T.Pink),
+            ColorSequenceKeypoint.new(1, T.Lav),
+        }),
+        Enabled = false,
+    }, pill)
     local dot = new("Frame", {
-        Size = UDim2.fromOffset(14, 14), Position = UDim2.new(0, 3, 0.5, -7),
-        BackgroundColor3 = Color3.fromRGB(200, 200, 200), Parent = pill,
+        Size = UDim2.fromOffset(16, 16), Position = UDim2.new(0, 3, 0.5, -8),
+        BackgroundColor3 = T.Cream, Parent = pill,
     })
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
+    local dotScale = new("UIScale", { Scale = 1, Parent = dot })
 
     local state = default and true or false
-    local function render()
-        TweenService:Create(pill, TweenInfo.new(0.15), {
-            BackgroundColor3 = state and T.Accent or Color3.fromRGB(55, 45, 65),
-        }):Play()
-        TweenService:Create(dot, TweenInfo.new(0.15), {
-            Position = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7),
-        }):Play()
+    local function render(animated)
+        local info = TweenInfo.new(animated and 0.24 or 0.01, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+        Hub.tween(dot, info, {
+            Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8),
+        })
+        Hub.tween(pillGrad, TweenInfo.new(0.2), {})
+        pillGrad.Enabled = state
+        Hub.tween(pill, TweenInfo.new(0.2), {
+            BackgroundColor3 = state and T.Pink or Color3.fromRGB(74, 54, 88),
+        })
+        Hub.tween(dotScale, TweenInfo.new(0.16, Enum.EasingStyle.Back), { Scale = 1.25 })
+        task.delay(0.16, function()
+            Hub.tween(dotScale, TweenInfo.new(0.2), { Scale = 1 })
+        end)
     end
+
     local function set(v)
         state = v and true or false
-        render()
+        render(true)
         if callback then task.spawn(callback, state) end
     end
+
     row.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             set(not state)
         end
     end)
-    render()
+    render(false)
     return { Set = set }
 end
 
 function UI:Slider(parent, name, min, max, default, suffix, callback)
-    local row = makeRow(parent, 46)
+    local row = makeRow(parent, 50)
     new("TextLabel", {
-        Size = UDim2.new(1, -50, 0, 16), Position = UDim2.new(0, 0, 0, 4),
-        BackgroundTransparency = 1, Text = name, TextColor3 = T.Text,
-        Font = Enum.Font.GothamMedium, TextSize = 13,
+        Size = UDim2.new(1, -56, 0, 16), Position = UDim2.new(0, 0, 0, 5), BackgroundTransparency = 1,
+        Text = name, TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12.5,
         TextXAlignment = Enum.TextXAlignment.Left, Parent = row,
     })
     local val = new("TextLabel", {
-        Size = UDim2.fromOffset(46, 16), Position = UDim2.new(1, -46, 0, 4),
-        BackgroundTransparency = 1, Text = tostring(default) .. (suffix or ""),
-        TextColor3 = T.Accent, Font = Enum.Font.GothamBold, TextSize = 12,
-        TextXAlignment = Enum.TextXAlignment.Right, Parent = row,
+        Size = UDim2.fromOffset(50, 16), Position = UDim2.new(1, -50, 0, 5), BackgroundTransparency = 1,
+        Text = tostring(default) .. (suffix or ""), TextColor3 = T.Pink, Font = Enum.Font.GothamBold,
+        TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, Parent = row,
     })
     local track = new("Frame", {
-        Size = UDim2.new(1, 0, 0, 6), Position = UDim2.new(0, 0, 0, 30),
-        BackgroundColor3 = Color3.fromRGB(50, 42, 60), Parent = row,
+        Size = UDim2.new(1, 0, 0, 8), Position = UDim2.new(0, 0, 0, 32),
+        BackgroundColor3 = Color3.fromRGB(68, 49, 82), Parent = row,
     })
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, track)
-    local fill = new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = T.Accent, Parent = track })
+    local fill = new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = T.Pink, Parent = track })
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, fill)
+    new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, T.Pink),
+            ColorSequenceKeypoint.new(1, T.Lav),
+        }),
+    }, fill)
+    local thumb = new("Frame", {
+        Size = UDim2.fromOffset(16, 16), AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0, 0.5), BackgroundColor3 = T.Cream, Parent = track,
+    })
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, thumb)
+    new("UIStroke", { Color = T.Pink, Thickness = 2 }, thumb)
 
     local dragging = false
     local function apply(alpha)
         alpha = math.clamp(alpha, 0, 1)
         local value = math.floor(min + (max - min) * alpha + 0.5)
         fill.Size = UDim2.fromScale(alpha, 1)
+        thumb.Position = UDim2.fromScale(alpha, 0.5)
         val.Text = tostring(value) .. (suffix or "")
         if callback then callback(value) end
     end
@@ -113,6 +239,7 @@ function UI:Slider(parent, name, min, max, default, suffix, callback)
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
+            Hub.tween(thumb, TweenInfo.new(0.12), { Size = UDim2.fromOffset(20, 20) })
             apply((UIS:GetMouseLocation().X - track.AbsolutePosition.X) / track.AbsoluteSize.X)
         end
     end)
@@ -127,6 +254,7 @@ function UI:Slider(parent, name, min, max, default, suffix, callback)
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             dragging = false
+            Hub.tween(thumb, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(16, 16) })
         end
     end)
     apply((default - min) / (max - min))
@@ -134,33 +262,43 @@ function UI:Slider(parent, name, min, max, default, suffix, callback)
 end
 
 function UI:TextBox(parent, name, default, callback)
-    local row = makeRow(parent, 34)
+    local row = makeRow(parent, 36)
     new("TextLabel", {
         Size = UDim2.new(0.55, 0, 1, 0), BackgroundTransparency = 1, Text = name,
-        TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 13,
+        TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12.5,
         TextXAlignment = Enum.TextXAlignment.Left, Parent = row,
     })
     local box = new("TextBox", {
-        Size = UDim2.new(0.4, 0, 0, 22), AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, 0, 0.5, -11), BackgroundColor3 = Color3.fromRGB(38, 30, 48),
-        Text = tostring(default), TextColor3 = T.Text, Font = Enum.Font.Code,
+        Size = UDim2.new(0.4, 0, 0, 24), AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, 0, 0.5, -12), BackgroundColor3 = Color3.fromRGB(62, 44, 76),
+        Text = tostring(default), TextColor3 = T.Cream, Font = Enum.Font.Code,
         TextSize = 13, ClearTextOnFocus = false, Parent = row,
     })
-    new("UICorner", { CornerRadius = UDim.new(0, 6) }, box)
+    new("UICorner", { CornerRadius = UDim.new(0, 8) }, box)
+    new("UIStroke", { Color = T.Lav, Transparency = 0.6, Thickness = 1 }, box)
+    box.Focused:Connect(function()
+        Hub.tween(box, TweenInfo.new(0.15), { BackgroundColor3 = T.Panel2 })
+    end)
     box.FocusLost:Connect(function()
+        Hub.tween(box, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(62, 44, 76) })
         local n = tonumber(box.Text)
         if n and callback then callback(n) end
     end)
 end
 
 function UI:Button(parent, name, callback)
-    local row = makeRow(parent, 32)
-    row.BackgroundColor3 = Color3.fromRGB(46, 26, 48)
-    new("UIStroke", { Color = T.Accent, Thickness = 1, Transparency = 0.5 }, row)
+    local row = makeRow(parent, 34)
+    row.BackgroundColor3 = T.Panel2
+    local grad = new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(72, 40, 66)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 44, 88)),
+        }),
+    }, row)
+    new("UIStroke", { Color = T.Pink, Thickness = 1, Transparency = 0.45 }, row)
     new("TextLabel", {
-        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = name,
-        TextColor3 = Color3.fromRGB(255, 190, 230), Font = Enum.Font.GothamBold,
-        TextSize = 12, Parent = row,
+        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "✧ " .. name,
+        TextColor3 = T.PinkSoft, Font = Enum.Font.GothamBold, TextSize = 12, Parent = row,
     })
     row.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -171,29 +309,28 @@ function UI:Button(parent, name, callback)
 end
 
 function UI:ColorPicker(parent, name, default, callback)
-    local row = makeRow(parent, 34)
+    local row = makeRow(parent, 36)
     new("TextLabel", {
-        Size = UDim2.new(1, -60, 1, 0), BackgroundTransparency = 1, Text = name,
-        TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 13,
+        Size = UDim2.new(1, -66, 1, 0), BackgroundTransparency = 1, Text = name,
+        TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12.5,
         TextXAlignment = Enum.TextXAlignment.Left, Parent = row,
     })
     local swatch = new("Frame", {
-        Size = UDim2.fromOffset(26, 20), Position = UDim2.new(1, -26, 0.5, -10),
+        Size = UDim2.fromOffset(28, 22), Position = UDim2.new(1, -28, 0.5, -11),
         BackgroundColor3 = default, Parent = row,
     })
-    new("UICorner", { CornerRadius = UDim.new(0, 5) }, swatch)
-    new("UIStroke", { Color = Color3.new(1, 1, 1), Transparency = 0.5, Thickness = 1 }, swatch)
+    new("UICorner", { CornerRadius = UDim.new(0, 7) }, swatch)
+    new("UIStroke", { Color = T.Cream, Transparency = 0.45, Thickness = 1.5 }, swatch)
 
     local body = new("Frame", {
-        Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1,
-        ClipsDescendants = true, Parent = parent,
+        Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, ClipsDescendants = true, Parent = resolve(parent),
     })
-    local holder = new("Frame", { Size = UDim2.new(1, 0, 0, 108), BackgroundColor3 = T.Panel, Parent = body })
-    new("UICorner", { CornerRadius = UDim.new(0, 8) }, holder)
-    local sv = new("Frame", { Size = UDim2.new(1, -16, 0, 70), Position = UDim2.new(0, 8, 0, 8), Parent = holder })
-    new("UICorner", { CornerRadius = UDim.new(0, 6) }, sv)
+    local holder = new("Frame", { Size = UDim2.new(1, 0, 0, 112), BackgroundColor3 = T.Panel, Parent = body })
+    new("UICorner", { CornerRadius = UDim.new(0, 12) }, holder)
+    local sv = new("Frame", { Size = UDim2.new(1, -18, 0, 72), Position = UDim2.new(0, 9, 0, 9), Parent = holder })
+    new("UICorner", { CornerRadius = UDim.new(0, 9) }, sv)
     local svBase = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = default, Parent = sv })
-    new("UICorner", { CornerRadius = UDim.new(0, 6) }, svBase)
+    new("UICorner", { CornerRadius = UDim.new(0, 9) }, svBase)
     new("UIGradient", {
         Transparency = NumberSequence.new({
             NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1),
@@ -206,7 +343,7 @@ function UI:ColorPicker(parent, name, default, callback)
             NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0),
         }),
     }, svDark)
-    local hue = new("Frame", { Size = UDim2.new(1, -16, 0, 14), Position = UDim2.new(0, 8, 0, 86), Parent = holder })
+    local hue = new("Frame", { Size = UDim2.new(1, -18, 0, 16), Position = UDim2.new(0, 9, 0, 88), Parent = holder })
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, hue)
     new("UIGradient", {
         Color = ColorSequence.new({
@@ -225,7 +362,7 @@ function UI:ColorPicker(parent, name, default, callback)
     local function apply()
         local c = Color3.fromHSV(h, s, v)
         svBase.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
-        swatch.BackgroundColor3 = c
+        Hub.tween(swatch, TweenInfo.new(0.15), { BackgroundColor3 = c })
         if callback then callback(c) end
     end
     apply()
@@ -234,9 +371,9 @@ function UI:ColorPicker(parent, name, default, callback)
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             open = not open
-            TweenService:Create(body, TweenInfo.new(0.2), {
-                Size = open and UDim2.new(1, 0, 0, 108) or UDim2.new(1, 0, 0, 0),
-            }):Play()
+            Hub.tween(body, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                Size = open and UDim2.new(1, 0, 0, 112) or UDim2.new(1, 0, 0, 0),
+            })
         end
     end)
     sv.InputBegan:Connect(function(input)
@@ -265,31 +402,36 @@ function UI:ColorPicker(parent, name, default, callback)
 end
 
 function UI:Chips(parent, name, options, callback)
+    parent = resolve(parent)
     new("TextLabel", {
         Size = UDim2.new(1, -14, 0, 16), BackgroundTransparency = 1, Text = name,
         TextColor3 = T.Sub, Font = Enum.Font.GothamBold, TextSize = 10,
         TextXAlignment = Enum.TextXAlignment.Left, Parent = parent,
     })
-    local wrap = new("Frame", { Size = UDim2.new(1, -14, 0, 26), BackgroundTransparency = 1, Parent = parent })
+    local wrap = new("Frame", { Size = UDim2.new(1, -14, 0, 28), BackgroundTransparency = 1, Parent = parent })
     new("UIListLayout", {
-        FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4),
+        FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 5),
         SortOrder = Enum.SortOrder.LayoutOrder,
     }, wrap)
     local states = {}
     for _, opt in ipairs(options) do
         local chip = new("TextButton", {
-            Size = UDim2.fromOffset(72, 22), BackgroundColor3 = Color3.fromRGB(40, 32, 50),
-            AutoButtonColor = false, Text = opt, TextColor3 = T.Sub,
-            Font = Enum.Font.GothamMedium, TextSize = 10, Parent = wrap,
+            Size = UDim2.fromOffset(70, 24), BackgroundColor3 = T.Panel,
+            BackgroundTransparency = 0.15, AutoButtonColor = false, Text = opt,
+            TextColor3 = T.Sub, Font = Enum.Font.GothamMedium, TextSize = 10, Parent = wrap,
         })
-        new("UICorner", { CornerRadius = UDim.new(0, 6) }, chip)
+        new("UICorner", { CornerRadius = UDim.new(1, 0) }, chip)
+        new("UIStroke", { Color = T.Lav, Transparency = 0.7, Thickness = 1 }, chip)
+        press(chip)
         states[opt] = false
         chip.InputBegan:Connect(function(input)
             if input.UserInputType == Enum.UserInputType.MouseButton1
             or input.UserInputType == Enum.UserInputType.Touch then
                 states[opt] = not states[opt]
-                chip.BackgroundColor3 = states[opt] and T.Accent or Color3.fromRGB(40, 32, 50)
-                chip.TextColor3 = states[opt] and Color3.new(1, 1, 1) or T.Sub
+                Hub.tween(chip, TweenInfo.new(0.2), {
+                    BackgroundColor3 = states[opt] and T.Pink or T.Panel,
+                    TextColor3 = states[opt] and Color3.new(1, 1, 1) or T.Sub,
+                })
                 if callback then callback(opt, states[opt]) end
             end
         end)
@@ -297,32 +439,39 @@ function UI:Chips(parent, name, options, callback)
     return states
 end
 
-function UI:Tab(name, dotColor)
+function UI:Tab(name, dotColor, glyph)
     local btn = new("TextButton", {
-        Size = UDim2.new(1, -12, 0, 32), BackgroundColor3 = Color3.fromRGB(24, 19, 31),
-        BackgroundTransparency = 0.4, AutoButtonColor = false, Text = "", Parent = self.TabList,
+        Size = UDim2.new(1, -12, 0, 34), BackgroundColor3 = T.Bg2,
+        BackgroundTransparency = 0.25, AutoButtonColor = false, Text = "", Parent = self.TabList,
     })
-    new("UICorner", { CornerRadius = UDim.new(0, 8) }, btn)
-    local dot = new("Frame", {
-        Size = UDim2.fromOffset(7, 7), Position = UDim2.new(0, 12, 0.5, -3.5),
-        BackgroundColor3 = dotColor or T.Accent, Parent = btn,
+    new("UICorner", { CornerRadius = UDim.new(0, 11) }, btn)
+    local marker = new("Frame", {
+        Size = UDim2.new(0, 3, 0, 0), Position = UDim2.new(0, 3, 0.5, 0),
+        AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = dotColor or T.Pink, Parent = btn,
     })
-    new("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, marker)
     new("TextLabel", {
-        Size = UDim2.new(1, -30, 1, 0), Position = UDim2.new(0, 26, 0, 0),
-        BackgroundTransparency = 1, Text = name, TextColor3 = T.Sub,
-        Font = Enum.Font.GothamMedium, TextSize = 12,
+        Size = UDim2.fromOffset(18, 34), Position = UDim2.new(0, 12, 0, 0), BackgroundTransparency = 1,
+        Text = glyph or "✦", TextColor3 = dotColor or T.Pink, TextSize = 12,
+        Font = Enum.Font.GothamBold, Parent = btn,
+    })
+    new("TextLabel", {
+        Size = UDim2.new(1, -34, 1, 0), Position = UDim2.new(0, 32, 0, 0), BackgroundTransparency = 1,
+        Text = name, TextColor3 = T.Sub, Font = Enum.Font.GothamMedium, TextSize = 12,
         TextXAlignment = Enum.TextXAlignment.Left, Parent = btn,
     })
+    hover(btn, 1.03)
+    press(btn)
+
     local content = new("ScrollingFrame", {
         Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
-        ScrollBarThickness = 3, ScrollBarImageColor3 = T.Accent,
+        ScrollBarThickness = 3, ScrollBarImageColor3 = T.Pink,
         CanvasSize = UDim2.new(0, 0, 0, 0), Visible = false, Parent = self.ContentHolder,
     })
-    new("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, content)
-    new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 10) }, content)
+    new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, content)
+    new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 12) }, content)
 
-    local tab = { Button = btn, Content = content, Name = name }
+    local tab = { Button = btn, Content = content, Name = name, Marker = marker }
     table.insert(self.Tabs, tab)
     btn.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -342,14 +491,91 @@ end
 function UI:Select(tab)
     for _, t in ipairs(self.Tabs) do
         local on = (t == tab)
-        t.Content.Visible = on
-        TweenService:Create(t.Button, TweenInfo.new(0.15), {
-            BackgroundTransparency = on and 0.05 or 0.4,
-            BackgroundColor3 = on and Color3.fromRGB(58, 28, 52) or Color3.fromRGB(24, 19, 31),
-        }):Play()
+        if on then
+            t.Content.Visible = true
+            t.Content.Position = UDim2.fromOffset(14, 0)
+            Hub.tween(t.Content, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                Position = UDim2.fromOffset(0, 0),
+            })
+        else
+            t.Content.Visible = false
+        end
+        Hub.tween(t.Button, TweenInfo.new(0.18), {
+            BackgroundTransparency = on and 0 or 0.25,
+            BackgroundColor3 = on and Color3.fromRGB(84, 44, 78) or T.Bg2,
+        })
+        Hub.tween(t.Marker, TweenInfo.new(0.22, Enum.EasingStyle.Back), {
+            Size = on and UDim2.new(0, 3, 0, 20) or UDim2.new(0, 3, 0, 0),
+        })
         local lbl = t.Button:FindFirstChildOfClass("TextLabel")
-        if lbl then lbl.TextColor3 = on and Color3.new(1, 1, 1) or T.Sub end
+        if lbl then
+            local texts = t.Button:GetChildren()
+            for _, c in ipairs(texts) do
+                if c:IsA("TextLabel") and c.Text == t.Name then
+                    Hub.tween(c, TweenInfo.new(0.18), { TextColor3 = on and T.Cream or T.Sub })
+                end
+            end
+        end
     end
+end
+
+--=====================================================================
+-- WINDOW
+--=====================================================================
+local function mascot(parent)
+    local face = new("Frame", {
+        Size = UDim2.fromOffset(34, 34), Position = UDim2.new(0, 16, 0.5, -17),
+        BackgroundColor3 = T.PinkSoft, Parent = parent,
+    })
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, face)
+    new("UIStroke", { Color = T.Pink, Thickness = 1.5 }, face)
+    local eyes = {}
+    for _, x in ipairs({ 0.28, 0.68 }) do
+        local eye = new("Frame", {
+            Size = UDim2.fromOffset(5, 7), Position = UDim2.fromScale(x, 0.42),
+            AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.fromRGB(72, 40, 62), Parent = face,
+        })
+        new("UICorner", { CornerRadius = UDim.new(1, 0) }, eye)
+        table.insert(eyes, eye)
+    end
+    for _, x in ipairs({ 0.16, 0.84 }) do
+        local blush = new("Frame", {
+            Size = UDim2.fromOffset(7, 4), Position = UDim2.fromScale(x, 0.63),
+            AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = T.Pink,
+            BackgroundTransparency = 0.35, Parent = face,
+        })
+        new("UICorner", { CornerRadius = UDim.new(1, 0) }, blush)
+    end
+    local mouth = new("Frame", {
+        Size = UDim2.fromOffset(7, 4), Position = UDim2.fromScale(0.5, 0.68),
+        AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.fromRGB(72, 40, 62), Parent = face,
+    })
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, mouth)
+
+    task.spawn(function()
+        while face.Parent do
+            task.wait(2.4 + math.random() * 2)
+            for _, e in ipairs(eyes) do
+                Hub.tween(e, TweenInfo.new(0.09), { Size = UDim2.fromOffset(5, 1) })
+            end
+            task.wait(0.1)
+            for _, e in ipairs(eyes) do
+                Hub.tween(e, TweenInfo.new(0.13), { Size = UDim2.fromOffset(5, 7) })
+            end
+        end
+    end)
+    task.spawn(function()
+        while face.Parent do
+            Hub.tween(face, TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+                Position = UDim2.new(0, 16, 0.5, -19),
+            })
+            task.wait(1.5)
+            Hub.tween(face, TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+                Position = UDim2.new(0, 16, 0.5, -15),
+            })
+            task.wait(1.5)
+        end
+    end)
 end
 
 function UI:Build()
@@ -360,95 +586,166 @@ function UI:Build()
     self.GUI = gui
 
     local main = new("Frame", {
-        Size = UDim2.fromOffset(640, 430), AnchorPoint = Vector2.new(0.5, 0.5),
+        Size = UDim2.fromOffset(650, 440), AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.Bg, Visible = false, Parent = gui,
     })
-    new("UICorner", { CornerRadius = UDim.new(0, 14) }, main)
-    new("UIStroke", { Color = T.Accent, Thickness = 1.6, Transparency = 0.15 }, main)
-    local scale = new("UIScale", { Parent = main })
+    new("UICorner", { CornerRadius = UDim.new(0, 20) }, main)
+    local mainGrad = new("UIGradient", {
+        Rotation = 115,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(38, 24, 46)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 21, 39)),
+        }),
+    }, main)
+    local outline = new("UIStroke", { Thickness = 2, Transparency = 0.1 }, main)
+    new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, T.Pink),
+            ColorSequenceKeypoint.new(0.5, T.Lav),
+            ColorSequenceKeypoint.new(1, T.Mint),
+        }),
+    }, outline)
     self.Main = main
 
+    local scale = new("UIScale", { Scale = 1, Parent = main })
     local function fit()
         local vs = workspace.CurrentCamera.ViewportSize
-        scale.Scale = math.clamp(math.min(vs.X / 760, vs.Y / 560), 0.42, 1)
+        scale.Scale = math.clamp(math.min(vs.X / 780, vs.Y / 580), 0.42, 1)
     end
     fit()
     connect(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), fit)
 
-    local header = new("Frame", { Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1, Parent = main })
+    -- sparkle field
+    for i = 1, 10 do
+        local sp = new("TextLabel", {
+            Size = UDim2.fromOffset(12, 12), BackgroundTransparency = 1, Text = "✦",
+            TextColor3 = (i % 2 == 0) and T.Lav or T.PinkSoft, TextSize = math.random(8, 13),
+            Position = UDim2.fromScale(math.random(2, 96) / 100, math.random(8, 92) / 100),
+            BackgroundTransparency = 1, TextTransparency = 0.5, Parent = main,
+        })
+        sp.ZIndex = 0
+        task.spawn(function()
+            while sp.Parent do
+                Hub.tween(sp, TweenInfo.new(1.6 + math.random(), Enum.EasingStyle.Sine,
+                    Enum.EasingDirection.InOut, -1, true), {
+                    TextTransparency = 0.85, Rotation = math.random(-120, 120),
+                })
+                task.wait(1.7 + math.random())
+            end
+        end)
+    end
+
+    local header = new("Frame", { Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1, Parent = main })
+    mascot(header)
     new("TextLabel", {
-        Size = UDim2.fromOffset(220, 42), Position = UDim2.new(0, 16, 0, 0), BackgroundTransparency = 1,
-        Text = "FATASSES HUB", TextColor3 = T.Accent, Font = Enum.Font.GothamBlack, TextSize = 18,
+        Size = UDim2.fromOffset(230, 46), Position = UDim2.new(0, 58, 0, 0), BackgroundTransparency = 1,
+        Text = "fatasses hub", TextColor3 = T.Cream, Font = Enum.Font.GothamBlack, TextSize = 17,
         TextXAlignment = Enum.TextXAlignment.Left, Parent = header,
     })
     local beta = new("Frame", {
-        Size = UDim2.fromOffset(48, 18), Position = UDim2.new(0, 170, 0.5, -9),
-        BackgroundColor3 = Color3.fromRGB(40, 24, 40), Parent = header,
+        Size = UDim2.fromOffset(46, 18), Position = UDim2.new(0, 186, 0.5, -9),
+        BackgroundColor3 = Color3.fromRGB(84, 44, 78), Parent = header,
     })
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, beta)
-    new("UIStroke", { Color = T.Accent, Transparency = 0.6, Thickness = 1 }, beta)
+    new("UIStroke", { Color = T.Pink, Transparency = 0.4, Thickness = 1 }, beta)
     new("TextLabel", {
-        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "BETA",
-        TextColor3 = T.Accent, Font = Enum.Font.GothamBold, TextSize = 9, Parent = beta,
+        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "beta",
+        TextColor3 = T.PinkSoft, Font = Enum.Font.GothamBold, TextSize = 9, Parent = beta,
     })
 
     local stats = new("TextLabel", {
-        Size = UDim2.fromOffset(120, 20), Position = UDim2.new(1, -190, 0.5, -10),
-        BackgroundTransparency = 1, Text = "0 FPS | 0 ms", TextColor3 = T.Sub,
-        Font = Enum.Font.GothamMedium, TextSize = 11,
+        Size = UDim2.fromOffset(120, 20), Position = UDim2.new(1, -196, 0.5, -10), BackgroundTransparency = 1,
+        Text = "0 fps · 0 ms", TextColor3 = T.Sub, Font = Enum.Font.GothamMedium, TextSize = 10.5,
         TextXAlignment = Enum.TextXAlignment.Right, Parent = header,
     })
     task.spawn(function()
         while gui.Parent do
             stats.Text = math.floor(1 / math.max(RunService.RenderStepped:Wait(), 1e-4)) ..
-                " FPS | " .. math.floor(LP:GetNetworkPing() * 1000) .. " ms"
+                " fps · " .. math.floor(LP:GetNetworkPing() * 1000) .. " ms"
         end
     end)
 
     local close = new("TextButton", {
-        Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -38, 0.5, -14),
-        BackgroundColor3 = Color3.fromRGB(45, 28, 45), AutoButtonColor = false, Text = "X",
-        TextColor3 = T.Text, Font = Enum.Font.GothamBold, TextSize = 13, Parent = header,
+        Size = UDim2.fromOffset(30, 30), Position = UDim2.new(1, -42, 0.5, -15),
+        BackgroundColor3 = Color3.fromRGB(84, 44, 78), AutoButtonColor = false, Text = "×",
+        TextColor3 = T.Cream, Font = Enum.Font.GothamBold, TextSize = 18, Parent = header,
     })
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, close)
+    press(close)
     close.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
-            main.Visible = false
+            self:Close()
         end
     end)
 
     local sidebar = new("Frame", {
-        Size = UDim2.new(0, 150, 1, -84), Position = UDim2.new(0, 12, 0, 46),
-        BackgroundColor3 = Color3.fromRGB(16, 13, 22), Parent = main,
+        Size = UDim2.new(0, 152, 1, -92), Position = UDim2.new(0, 14, 0, 52),
+        BackgroundColor3 = T.Bg2, BackgroundTransparency = 0.35, Parent = main,
     })
-    new("UICorner", { CornerRadius = UDim.new(0, 10) }, sidebar)
+    new("UICorner", { CornerRadius = UDim.new(0, 14) }, sidebar)
     local tabList = new("ScrollingFrame", {
         Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
         ScrollBarThickness = 2, CanvasSize = UDim2.new(0, 0, 0, 0), Parent = sidebar,
     })
-    new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, tabList)
-    new("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingLeft = UDim.new(0, 6) }, tabList)
+    new("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, tabList)
+    new("UIPadding", { PaddingTop = UDim.new(0, 9), PaddingLeft = UDim.new(0, 6) }, tabList)
     self.TabList = tabList
 
     self.ContentHolder = new("Frame", {
-        Size = UDim2.new(1, -180, 1, -84), Position = UDim2.new(0, 168, 0, 46),
+        Size = UDim2.new(1, -184, 1, -92), Position = UDim2.new(0, 172, 0, 52),
         BackgroundTransparency = 1, Parent = main,
     })
 
-    new("TextLabel", {
-        Size = UDim2.new(1, -24, 0, 18), Position = UDim2.new(0, 12, 1, -30), BackgroundTransparency = 1,
-        Text = "Fatasses Hub | YouTube: SashaABigLesebanese", TextColor3 = T.Sub,
-        Font = Enum.Font.Gotham, TextSize = 10, Parent = main,
+    self.ToastHost = new("Frame", {
+        Size = UDim2.new(1, -184, 0, 0), Position = UDim2.new(0, 172, 0, 0),
+        BackgroundTransparency = 1, Parent = main,
     })
 
+    local footer = new("Frame", {
+        Size = UDim2.new(1, -28, 0, 26), Position = UDim2.new(0, 14, 1, -34),
+        BackgroundColor3 = T.Bg2, BackgroundTransparency = 0.45, Parent = main,
+    })
+    new("UICorner", { CornerRadius = UDim.new(0, 9) }, footer)
+    new("TextLabel", {
+        Size = UDim2.new(1, -16, 1, 0), Position = UDim2.new(0, 10, 0, 0), BackgroundTransparency = 1,
+        Text = "♥ fatasses hub  ·  youtube: sashaabiglesebanese", TextColor3 = T.Sub,
+        Font = Enum.Font.Gotham, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, Parent = footer,
+    })
+
+    -- floating button
     local float = new("TextButton", {
-        Size = UDim2.fromOffset(46, 46), Position = UDim2.new(0, 18, 0.5, -23),
-        BackgroundColor3 = T.Accent, AutoButtonColor = false, Text = "FH",
-        TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, TextSize = 15, Parent = gui,
+        Size = UDim2.fromOffset(52, 52), Position = UDim2.new(0, 20, 0.5, -26),
+        BackgroundColor3 = T.Pink, AutoButtonColor = false, Text = "♥",
+        TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBlack, TextSize = 20, Parent = gui,
     })
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, float)
-    new("UIStroke", { Color = Color3.new(1, 1, 1), Transparency = 0.5, Thickness = 1.5 }, float)
+    new("UIStroke", { Color = T.Cream, Transparency = 0.4, Thickness = 2 }, float)
+    local floatGrad = new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, T.Pink),
+            ColorSequenceKeypoint.new(1, T.Lav),
+        }),
+    }, float)
+    press(float)
+
+    local pulse = new("Frame", {
+        Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = float,
+    })
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, pulse)
+    local pulseStroke = new("UIStroke", { Color = T.PinkSoft, Thickness = 2, Transparency = 0.2 }, pulse)
+    task.spawn(function()
+        while float.Parent do
+            pulse.Size = UDim2.fromScale(1, 1)
+            pulseStroke.Transparency = 0.15
+            Hub.tween(pulse, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                Size = UDim2.fromScale(1.5, 1.5),
+            })
+            Hub.tween(pulseStroke, TweenInfo.new(1.1), { Transparency = 1 })
+            task.wait(1.15)
+        end
+    end)
+
     local dragging, dragStart, startPos = false, nil, nil
     float.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -467,39 +764,68 @@ function UI:Build()
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             if dragging and (UIS:GetMouseLocation() - dragStart).Magnitude < 6 then
-                main.Visible = not main.Visible
+                if main.Visible then self:Close() else self:Open() end
             end
             dragging = false
         end
     end)
 
-    -- tabs (modules fill their own content)
-    self:Tab("ESP", T.Accent)
-    self:Tab("Movement", Color3.fromRGB(120, 220, 255))
-    self:Tab("Scientist", Color3.fromRGB(0, 255, 157))
-    self:Tab("Class A", Color3.fromRGB(140, 255, 200))
-    self:Tab("Class S", Color3.fromRGB(255, 190, 40))
+    -- tabs
+    self:Tab("esp", T.Pink, "♥")
+    self:Tab("movement", Color3.fromRGB(140, 220, 255), "✿")
+    self:Tab("scientist", T.Mint, "✧")
+    self:Tab("class a", Color3.fromRGB(170, 255, 220), "❀")
+    self:Tab("class s", Color3.fromRGB(255, 206, 120), "★")
 
-    -- utilities
-    local util = self:Tab("Utilities", Color3.fromRGB(180, 180, 180))
-    self:Section(util, "PLAYER")
-    self:Button(util, "Reset Character", function()
+    local util = self:Tab("utilities", Color3.fromRGB(196, 176, 220), "⚙")
+    self:Section(util, "player")
+    self:Button(util, "reset character", function()
         local ch = LP.Character
         local hum = ch and ch:FindFirstChildOfClass("Humanoid")
         if hum then hum.Health = 0 end
     end)
-    self:Button(util, "Leave Current Task", function()
+    self:Button(util, "leave current task", function()
         if Hub.Remotes.Task and Hub.State.TaskId then
             Hub.Remotes.Task:FireServer("LeaveTask", Hub.State.TaskId)
         end
     end)
-    self:Section(util, "HUB")
-    self:Button(util, "Rejoin Server", function()
+    self:Section(util, "hub")
+    self:Button(util, "rejoin server", function()
         game:GetService("TeleportService"):Teleport(game.PlaceId, LP)
     end)
-    self:Button(util, "Unload Hub", function() Hub.Unload() end)
+    self:Button(util, "unload hub", function() Hub.Unload() end)
 
     return self
+end
+
+function UI:Open()
+    if not self.Main then return end
+    self.Main.Visible = true
+    local s = self.Main:FindFirstChildOfClass("UIScale")
+    if s then
+        s.Scale = s.Scale * 0.9
+        Hub.tween(s, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Scale = math.clamp(math.min(workspace.CurrentCamera.ViewportSize.X / 780,
+                workspace.CurrentCamera.ViewportSize.Y / 580), 0.42, 1),
+        })
+    end
+    self.Main.BackgroundTransparency = 0.15
+    Hub.tween(self.Main, TweenInfo.new(0.22), { BackgroundTransparency = 0 })
+end
+
+function UI:Close()
+    if not self.Main then return end
+    local s = self.Main:FindFirstChildOfClass("UIScale")
+    if s then
+        Hub.tween(s, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+            Scale = s.Scale * 0.92,
+        })
+    end
+    Hub.tween(self.Main, TweenInfo.new(0.16), { BackgroundTransparency = 1 })
+    task.delay(0.18, function()
+        self.Main.Visible = false
+        self.Main.BackgroundTransparency = 0
+    end)
 end
 
 UI:Build()
