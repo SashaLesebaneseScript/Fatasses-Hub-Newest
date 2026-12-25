@@ -44,6 +44,7 @@ end
 
 UI:Section(tab, "healing")
 UI:Toggle(tab, "auto heal", false, function(v) Config.ClassA.AutoHeal = v end)
+UI:Hint(tab, "heals the closest hurt player within 22 studs")
 UI:Toggle(tab, "auto heal self", false, function(v) Config.ClassA.AutoSelf = v end)
 UI:Toggle(tab, "no cooldown", false, function(v) Config.ClassA.NoCooldown = v end)
 UI:Toggle(tab, "get a lot of money", false, function(v)
@@ -59,6 +60,7 @@ UI:Toggle(tab, "get a lot of money", false, function(v)
         end)
     end
 end)
+UI:Hint(tab, "spams the heal tick 20 times a second for payout")
 UI:Toggle(tab, "infinite healing", false, function(v) Config.ClassA.Infinite = v end)
 
 Hub.connect(RunService.Heartbeat, function()
