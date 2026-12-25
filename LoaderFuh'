@@ -1,7 +1,6 @@
 --[[
     FATASSES HUB • BETA • kawaii loader
-    Pulls every module from the repo, runs them in order.
-    Modules stay invisible until the build finishes.
+    Pulls every module from the repo and runs them in order.
 ]]
 
 local Players      = game:GetService("Players")
@@ -14,7 +13,7 @@ local CG           = game:GetService("CoreGui")
 local LP           = Players.LocalPlayer
 
 local BASE  = "https://raw.githubusercontent.com/SashaLesebaneseScript/Fatasses-Hub-Newest/refs/heads/main/"
-local FILES = { "MainGUI", "ESP", "Movement", "Scientist", "ClassA", "ClassS" }
+local FILES = { "MainGUI", "Guide", "ESP", "Movement", "Scientist", "ClassA", "ClassS" }
 
 local GENV = (getgenv and getgenv()) or _G
 if GENV.FatassesHub and GENV.FatassesHub.Unload then pcall(GENV.FatassesHub.Unload) end
@@ -213,7 +212,7 @@ local PHRASES = {
     "Loading modules... try not to break anything.",
     "Making sure the pink actually works this time.",
     "Waking up the buttons. They're grumpy.",
-    "Calibrating the orb. Yes, it's still cute.",
+    "Calibrating the bow. Yes, it's still cute.",
     "Checking the filter. I already know you'll test it.",
     "Wiring Sasha's brain... mostly sarcasm.",
     "If this crashes, blame Roblox, not me.",
@@ -243,7 +242,7 @@ local dim = new("Frame", {
 })
 
 local card = new("Frame", {
-    Size = UDim2.fromOffset(420, 250), AnchorPoint = Vector2.new(0.5, 0.5),
+    Size = UDim2.fromOffset(420, 252), AnchorPoint = Vector2.new(0.5, 0.5),
     Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.Bg, Parent = dim,
 })
 new("UICorner", { CornerRadius = UDim.new(0, 24) }, card)
@@ -256,15 +255,13 @@ new("UIGradient", {
     }),
 }, stroke)
 
--- soft inner glow band
 local glow = new("Frame", {
-    Size = UDim2.new(1, -24, 0, 66), Position = UDim2.new(0, 12, 0, 12),
+    Size = UDim2.new(1, -24, 0, 70), Position = UDim2.new(0, 12, 0, 12),
     BackgroundColor3 = T.Pink, BackgroundTransparency = 0.86, Parent = card,
 })
 new("UICorner", { CornerRadius = UDim.new(0, 18) }, glow)
 
--- sparkles
-for i = 1, 9 do
+for i = 1, 10 do
     local sp = new("TextLabel", {
         Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, Text = "✦",
         TextColor3 = (i % 2 == 0) and T.Lav or T.PinkSoft, TextSize = math.random(9, 14),
@@ -284,44 +281,57 @@ for i = 1, 9 do
     end)
 end
 
--- beating heart
-local heart = new("TextLabel", {
-    Size = UDim2.fromOffset(60, 60), Position = UDim2.new(0.5, -30, 0, 16),
-    BackgroundTransparency = 1, Text = "♥", TextColor3 = T.Pink,
-    Font = Enum.Font.GothamBlack, TextSize = 42, Parent = card,
+-- bow
+local bow = new("Frame", {
+    Size = UDim2.fromOffset(74, 46), Position = UDim2.new(0.5, -37, 0, 18), BackgroundTransparency = 1, Parent = card,
 })
+local lLoop = new("Frame", {
+    Size = UDim2.fromOffset(32, 30), Position = UDim2.fromOffset(2, 8),
+    BackgroundColor3 = T.Pink, Rotation = -14, Parent = bow,
+})
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, lLoop)
+local rLoop = new("Frame", {
+    Size = UDim2.fromOffset(32, 30), Position = UDim2.fromOffset(40, 8),
+    BackgroundColor3 = T.Pink, Rotation = 14, Parent = bow,
+})
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, rLoop)
+local knot = new("Frame", {
+    Size = UDim2.fromOffset(20, 20), AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.PinkSoft, Parent = bow,
+})
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, knot)
+new("UIStroke", { Color = T.Cream, Thickness = 1.5, Transparency = 0.3 }, knot)
+
 task.spawn(function()
-    while heart.Parent do
-        Hub.tween(heart, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-            TextSize = 50, TextColor3 = T.Lav,
-        })
-        task.wait(0.34)
-        Hub.tween(heart, TweenInfo.new(0.42, Enum.EasingStyle.Sine), {
-            TextSize = 42, TextColor3 = T.Pink,
-        })
-        task.wait(0.42)
+    while bow.Parent do
+        Hub.tween(bow, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Rotation = 6 })
+        Hub.tween(knot, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(23, 23) })
+        task.wait(0.9)
+        Hub.tween(bow, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Rotation = -6 })
+        Hub.tween(knot, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(19, 19) })
+        task.wait(0.9)
     end
 end)
 
 new("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 0, 82), BackgroundTransparency = 1,
+    Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 0, 74), BackgroundTransparency = 1,
     Text = "FATASSES HUB", TextColor3 = T.Cream, Font = Enum.Font.GothamBlack,
     TextSize = 27, Parent = card,
 })
 new("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 110), BackgroundTransparency = 1,
+    Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 102), BackgroundTransparency = 1,
     Text = "✧ beta version ✧", TextColor3 = T.Sub, Font = Enum.Font.GothamMedium,
     TextSize = 11, Parent = card,
 })
 
 local status = new("TextLabel", {
-    Size = UDim2.new(1, -40, 0, 18), Position = UDim2.new(0, 20, 0, 134), BackgroundTransparency = 1,
+    Size = UDim2.new(1, -40, 0, 18), Position = UDim2.new(0, 20, 0, 128), BackgroundTransparency = 1,
     Text = PHRASES[1], TextColor3 = T.PinkSoft, Font = Enum.Font.GothamMedium,
     TextSize = 12.5, TextWrapped = true, Parent = card,
 })
 
 local track = new("Frame", {
-    Size = UDim2.new(1, -40, 0, 10), Position = UDim2.new(0, 20, 0, 162),
+    Size = UDim2.new(1, -40, 0, 10), Position = UDim2.new(0, 20, 0, 158),
     BackgroundColor3 = Color3.fromRGB(62, 44, 76), Parent = card,
 })
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, track)
