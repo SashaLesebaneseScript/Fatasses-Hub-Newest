@@ -1,7 +1,10 @@
 --[[
-    FATASSES HUB - SCIENTIST MODULE
-    Auto Patient (humano), Insta Patient, Auto Tube, Anti Fake Tubes,
-    Insta Tube, Auto Panel, Insta Panel, End Round, Stop Timer, Insta All Classes.
+    FATASSES HUB - SCIENTIST MODULE (CORREGIDO)
+    - Sin :Fire() en señales (usa firesignal / VirtualInputManager).
+    - Auto Patient con temblor humano orgánico.
+    - Auto Tube con resolución BFS real 5x5.
+    - Auto Panel memoriza y reproduce secuencia.
+    - Sonidos/feedback visual en acciones.
 ]]
 
 local Hub = _G.FH_Hub
@@ -11,19 +14,44 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local VirtualInputManager = nil
+pcall(function()
+    VirtualInputManager = game:GetService("VirtualInputManager")
+end)
+
 local LocalPlayer = Players.LocalPlayer
 local State = Hub.State.Scientist
+local U = Hub.Utils
+local SoundIDs = Hub.SoundIDs
 
 local TaskRemote = ReplicatedStorage:WaitForChild("TaskRemote", 10)
 local currentTaskId = nil
 local currentGuiName = nil
 
 local panelSequence = {}
-local panelStageNodes = {}
 local lastPanelNode = nil
+local lastNodeClickTime = 0
 
 local function getPlayerGui()
     return LocalPlayer:FindFirstChild("PlayerGui")
+end
+
+-- Click seguro en botones del minijuego (sin :Fire() en RBXScriptSignal)
+local function clickGameButton(btn)
+    if not btn then return end
+    if firesignal then
+        pcall(firesignal, btn.MouseButton1Click)
+        return
+    end
+    if VirtualInputManager and btn.AbsoluteSize.X > 0 then
+        local cx = btn.AbsolutePosition.X + btn.AbsoluteSize.X / 2
+        local cy = btn.AbsolutePosition.Y + btn.AbsoluteSize.Y / 2
+        pcall(function()
+            VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+            task.wait(0.03)
+            VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+        end)
+    end
 end
 
 if TaskRemote then
@@ -31,8 +59,10 @@ if TaskRemote then
         if action == "OpenGui" then
             currentTaskId = taskId
             currentGuiName = guiName
+            panelSequence = {}
+            lastPanelNode = nil
+            U.PlaySound(SoundIDs.Pop, 0.25, 1.1)
 
-            -- Insta Completar
             task.delay(0.12, function()
                 if not currentTaskId then return end
                 if guiName == "TaskGuiMap1" and State.InstaPatient then
@@ -47,13 +77,34 @@ if TaskRemote then
             currentTaskId = nil
             currentGuiName = nil
             panelSequence = {}
-            panelStageNodes = {}
             lastPanelNode = nil
         end
     end)
 end
 
--- Auto Patient: simula humano con temblor orgánico y leve retardo
+-- Auto Patient: mueve el Catcher de forma humana hacia la nota más avanzada
+local mouseHeld = false
+local function setMouseAt(x, y, down)
+    if VirtualInputManager then
+        pcall(function()
+            VirtualInputManager:SendMouseButtonEvent(x, y, 0, down, game, 1)
+        end)
+    elseif down and mouse1down and mousemoveabs then
+        pcall(function()
+            mousemoveabs(x, y)
+            if not mouseHeld then
+                mouse1down()
+                mouseHeld = true
+            end
+        end)
+    elseif (not down) and mouse1up and mouseHeld then
+        pcall(function()
+            mouse1up()
+            mouseHeld = false
+        end)
+    end
+end
+
 local function runAutoPatient()
     local pg = getPlayerGui()
     local gui = pg and pg:FindFirstChild("TaskGuiMap1")
@@ -74,29 +125,39 @@ local function runAutoPatient()
 
     if bestNote then
         local angle = bestNote:GetAttribute("Angle") or 0
-        -- Jitter humano usando ruido + micro-oscilación
         local t = tick()
-        local noise = math.noise(t * 7.5, 1.3) * 0.045 + math.sin(t * 31) * 0.012
-        local targetDeg = math.deg(angle) + 90 + math.deg(noise)
+        -- Temblor/movimiento humano realista
+        local tremor = math.noise(t * 8.5, 2.2) * 0.06 + math.sin(t * 27) * 0.015
+        local humanAngle = angle + tremor
 
-        -- Interpolación suave tipo mano humana
+        local centerX = frame.AbsolutePosition.X + frame.AbsoluteSize.X / 2
+        local centerY = frame.AbsolutePosition.Y + frame.AbsoluteSize.Y / 2
+        local radius = frame.AbsoluteSize.X * 0.42
+        local targetX = centerX + math.cos(humanAngle) * radius
+        local targetY = centerY + math.sin(humanAngle) * radius
+
+        -- Mover cursor real + respaldo visual en Catcher con suavizado y micro-jitter
+        setMouseAt(targetX, targetY, true)
+
+        local targetDeg = math.deg(humanAngle) + 90 + math.noise(t * 15, 0) * 2
         local cur = catcher.Rotation
         local diff = ((targetDeg - cur + 180) % 360) - 180
-        catcher.Rotation = cur + diff * 0.45
-
-        -- Mantener pulsado el catcher para que el minijuego detecte arrastre
-        if mouse1down then
-            pcall(mouse1down)
-        end
-        if virtualInputManager then
-            pcall(function()
-                virtualInputManager:SendMouseButtonEvent(frame.AbsolutePosition.X + frame.AbsoluteSize.X / 2, frame.AbsolutePosition.Y + frame.AbsoluteSize.Y / 2, 0, true, game, 1)
-            end)
-        end
+        catcher.Rotation = cur + diff * 0.5
+        catcher.Position = UDim2.fromScale(
+            0.5 + math.cos(humanAngle) * 0.42,
+            0.5 + math.sin(humanAngle) * 0.42
+        )
     end
 end
 
--- Auto Tube / Anti Fake Tubes
+local function releaseAutoPatient()
+    if mouseHeld then
+        setMouseAt(0, 0, false)
+        mouseHeld = false
+    end
+end
+
+-- Auto Tube: BFS real 5x5 con rotaciones
 local function runAutoTube()
     local pg = getPlayerGui()
     local gui = pg and pg:FindFirstChild("TaskGuiMap2")
@@ -109,6 +170,7 @@ local function runAutoTube()
             cells[c.LayoutOrder] = c
         end
     end
+    if #cells < 25 and not cells[1] then return end
 
     -- Anti Fake Tubes
     if State.AntiFakeTubes then
@@ -116,28 +178,24 @@ local function runAutoTube()
             local broken = c:FindFirstChild("IsBroken") or c:FindFirstChild("BrokenOverlay")
             if broken then
                 broken:Destroy()
-                local pt = c:FindFirstChild("PipeType")
-                if pt then pt.Value = "Straight" end
             end
         end
     end
 
     if not State.AutoTube then return end
+    if tick() - lastNodeClickTime < 0.12 then return end
 
-    -- Detectar camino y rotar tubos
-    local types = {
+    local typeSides = {
         Straight = {0, 2},
         Corner = {1, 2},
         Endpoint = {2},
         TPipe = {1, 2, 3}
     }
 
-    local function openSides(c)
-        local pt = c:FindFirstChild("PipeType")
-        local btn = c:FindFirstChildOfClass("ImageButton")
-        if not pt or not btn then return {} end
-        local base = types[pt.Value] or {0, 2}
-        local rot = math.round((btn:GetAttribute("TargetRotation") or btn.Rotation) / 90) % 4
+    local function getSides(cell, rot)
+        local pt = cell:FindFirstChild("PipeType")
+        if not pt then return {} end
+        local base = typeSides[pt.Value] or {0, 2}
         local out = {}
         for _, s in ipairs(base) do
             table.insert(out, (s + rot) % 4)
@@ -145,44 +203,113 @@ local function runAutoTube()
         return out
     end
 
-    -- Recorrido simple de inicio a fin en grilla 5x5 (LayoutOrder 1 -> 25)
-    local path = {}
-    for i = 1, 25 do
-        if cells[i] then
-            table.insert(path, i)
+    local function hasSide(sides, d)
+        for _, s in ipairs(sides) do
+            if s == d then return true end
+        end
+        return false
+    end
+
+    local dirs = {
+        [0] = {0, -1}, -- Arriba
+        [1] = {1, 0},  -- Derecha
+        [2] = {0, 1},  -- Abajo
+        [3] = {-1, 0}  -- Izquierda
+    }
+
+    -- BFS sobre estados (celda, rotación) desde LayoutOrder 1 hasta 25
+    local startCell = cells[1]
+    if not startCell then return end
+    local startBtn = startCell:FindFirstChildOfClass("ImageButton")
+    local startRot = startBtn and math.round(((startBtn:GetAttribute("TargetRotation") or startBtn.Rotation) / 90)) % 4 or 0
+
+    local queue = { { cell = 1, rot = startRot } }
+    local visited = { ["1_" .. startRot] = true }
+    local parent = {}
+    local foundKey = nil
+
+    local head = 1
+    while head <= #queue and not foundKey do
+        local cur = queue[head]
+        head += 1
+        local cIdx = cur.cell
+        local cObj = cells[cIdx]
+        if not cObj then continue end
+
+        local sides = getSides(cObj, cur.rot)
+        local pos = cIdx - 1
+        local cx = pos % 5
+        local cy = math.floor(pos / 5)
+
+        for d = 0, 3 do
+            if hasSide(sides, d) then
+                local nx = cx + dirs[d][1]
+                local ny = cy + dirs[d][2]
+                if nx >= 0 and nx < 5 and ny >= 0 and ny < 5 then
+                    local nIdx = ny * 5 + nx + 1
+                    local nObj = cells[nIdx]
+                    if nObj then
+                        local isBroken = (not State.AntiFakeTubes) and (nObj:FindFirstChild("IsBroken") ~= nil)
+                        if not isBroken then
+                            local opp = (d + 2) % 4
+                            local nBtn = nObj:FindFirstChildOfClass("ImageButton")
+                            local nBaseRot = (nBtn and math.round(((nBtn:GetAttribute("TargetRotation") or nBtn.Rotation) / 90)) % 4) or 0
+                            local rotsToTry = (nIdx == 1 or nIdx == 25) and { nBaseRot } or { 0, 1, 2, 3 }
+                            for _, r in ipairs(rotsToTry) do
+                                local nSides = getSides(nObj, r)
+                                if hasSide(nSides, opp) then
+                                    local key = nIdx .. "_" .. r
+                                    local fromKey = cIdx .. "_" .. cur.rot
+                                    if not visited[key] then
+                                        visited[key] = true
+                                        parent[key] = { from = fromKey, cell = nIdx, rot = r }
+                                        if nIdx == 25 then
+                                            foundKey = key
+                                            break
+                                        end
+                                        table.insert(queue, { cell = nIdx, rot = r })
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
         end
     end
 
-    for idx, cellIndex in ipairs(path) do
-        local c = cells[cellIndex]
-        local btn = c:FindFirstChildOfClass("ImageButton")
-        if btn and cellIndex ~= 1 and cellIndex ~= 25 then
-            local pos = cellIndex - 1
-            local x = pos % 5
-            local y = math.floor(pos / 5)
-            local nextIndex = path[idx + 1]
-            local needDir = 1
-            if nextIndex then
-                local nPos = nextIndex - 1
-                local nx = nPos % 5
-                local ny = math.floor(nPos / 5)
-                if nx > x then needDir = 1 -- derecha
-                elseif nx < x then needDir = 3 -- izquierda
-                elseif ny > y then needDir = 2 -- abajo
-                else needDir = 0 end -- arriba
-            end
+    if foundKey then
+        -- Reconstruir camino y rotar celdas necesarias
+        local path = {}
+        local k = foundKey
+        while k do
+            local info = parent[k]
+            local idx, r = tonumber(string.match(k, "(%d+)_")), tonumber(string.match(k, "_(%d+)"))
+            table.insert(path, { cell = idx, rot = r })
+            k = info and info.from or nil
+        end
+        table.reverse(path)
 
-            for _ = 0, 3 do
-                if table.find(openSides(c), needDir) then break end
-                btn.Rotation = (btn.Rotation + 90) % 360
-                btn:SetAttribute("TargetRotation", btn.Rotation)
-                btn.MouseButton1Click:Fire()
+        for _, step in ipairs(path) do
+            local cObj = cells[step.cell]
+            local btn = cObj and cObj:FindFirstChildOfClass("ImageButton")
+            if btn and step.cell ~= 1 and step.cell ~= 25 then
+                local curRot = math.round(((btn:GetAttribute("TargetRotation") or btn.Rotation) / 90)) % 4
+                if curRot ~= step.rot then
+                    local clicks = (step.rot - curRot) % 4
+                    for _ = 1, clicks do
+                        btn:SetAttribute("TargetRotation", ((math.round(btn.Rotation / 90) + 1) % 4) * 90)
+                        clickGameButton(btn)
+                    end
+                    lastNodeClickTime = tick()
+                    break -- un paso por tick para que el cliente procese
+                end
             end
         end
     end
 end
 
--- Auto Panel (memorizar secuencia por cambio de color)
+-- Auto Panel: memorizar secuencia y reproducir
 local function runAutoPanel()
     local pg = getPlayerGui()
     local gui = pg and pg:FindFirstChild("TaskGuiMap3")
@@ -192,22 +319,23 @@ local function runAutoPanel()
     if not grid or not status then return end
 
     if status.Text == "ENTER FREQUENCY CODE" then
-        -- Reproducir secuencia recordada
-        if #panelSequence > 0 then
-            local nodeName = "Node_" .. panelSequence[1]
-            local node = grid:FindFirstChild(nodeName)
+        if #panelSequence > 0 and tick() - lastNodeClickTime >= 0.14 then
+            local nodeIndex = panelSequence[1]
+            local node = grid:FindFirstChild("Node_" .. nodeIndex)
             if node and node:IsA("TextButton") then
-                node.MouseButton1Click:Fire()
+                clickGameButton(node)
                 table.remove(panelSequence, 1)
+                lastNodeClickTime = tick()
+                U.PlaySound(SoundIDs.Click, 0.2, 0.9 + nodeIndex / 20)
             end
         end
     else
-        -- Observar qué nodo se ilumina para guardarlo
         for i = 1, 16 do
             local node = grid:FindFirstChild("Node_" .. i)
             if node and node:IsA("TextButton") then
-                local normal = node:GetAttribute("NormalColor")
-                if normal and (node.BackgroundColor3 - normal).Magnitude > 0.15 then
+                local normal = node:GetAttribute("NormalColor") or Color3.fromRGB(30, 40, 50)
+                local diff = (node.BackgroundColor3 - normal).Magnitude
+                if diff > 0.15 then
                     if lastPanelNode ~= i then
                         table.insert(panelSequence, i)
                         lastPanelNode = i
@@ -220,7 +348,6 @@ local function runAutoPanel()
     end
 end
 
--- Stop Timer y End Round
 local stopTimerActive = false
 local function triggerStopTimer()
     if stopTimerActive or not State.StopTimer then return end
@@ -237,7 +364,6 @@ local function triggerStopTimer()
 end
 
 RunService.Heartbeat:Connect(function()
-    -- End Round x40
     if State.EndRoundTrigger then
         State.EndRoundTrigger = false
         if TaskRemote then
@@ -252,6 +378,8 @@ RunService.Heartbeat:Connect(function()
 
     if State.AutoPatient then
         pcall(runAutoPatient)
+    else
+        releaseAutoPatient()
     end
     if State.AutoTube or State.AntiFakeTubes then
         pcall(runAutoTube)
