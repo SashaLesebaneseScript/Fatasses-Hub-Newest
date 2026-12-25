@@ -10,7 +10,7 @@ local S = Hub.Services
 local RunService = S.RunService
 local LP = S.Players.LocalPlayer
 local UI, Config, H = Hub.UI, Hub.Config, Hub.Helpers
-local tab = UI:GetTab("Class S")
+local tab = UI:GetTab("class s")
 if not tab then return end
 
 local bodyParts = { "HumanoidRootPart", "Head", "Torso", "Right Leg", "Left Leg", "Random" }
@@ -39,30 +39,33 @@ local function fire(pos)
     gun:FireServer("Shoot", pos)
 end
 
-UI:Section(tab, "AIM")
-UI:Toggle(tab, "Aimlock", false, function(v) Config.ClassS.Aimlock = v end)
-UI:Toggle(tab, "Auto Aim", false, function(v) Config.ClassS.AutoAim = v end)
-UI:Toggle(tab, "Auto Un-Aim (5s)", false, function(v) Config.ClassS.AutoUnAim = v end)
+UI:Section(tab, "aim")
+UI:Toggle(tab, "aimlock", false, function(v) Config.ClassS.Aimlock = v end)
+UI:Toggle(tab, "auto aim", false, function(v) Config.ClassS.AutoAim = v end)
+UI:Toggle(tab, "auto un-aim (5s)", false, function(v) Config.ClassS.AutoUnAim = v end)
 
-UI:Section(tab, "SHOOT")
-UI:Toggle(tab, "Auto Shoot", false, function(v) Config.ClassS.AutoShoot = v end)
-UI:Toggle(tab, "Silent Aim", false, function(v) Config.ClassS.Silent = v end)
+UI:Section(tab, "shoot")
+UI:Toggle(tab, "auto shoot", false, function(v) Config.ClassS.AutoShoot = v end)
+UI:Toggle(tab, "silent aim", false, function(v) Config.ClassS.Silent = v end)
 
-UI:Section(tab, "BODY PART")
+UI:Section(tab, "body part")
 local rows = {}
 for _, name in ipairs(bodyParts) do
     local row = Hub.new("TextButton", {
-        Size = UDim2.new(1, -14, 0, 26), BackgroundColor3 = Hub.Theme.Panel,
-        BackgroundTransparency = 0.25, AutoButtonColor = false, Text = name,
+        Size = UDim2.new(1, -14, 0, 28), BackgroundColor3 = Hub.Theme.Panel,
+        BackgroundTransparency = 0.15, AutoButtonColor = false, Text = name,
         TextColor3 = Hub.Theme.Text, Font = Enum.Font.GothamMedium, TextSize = 12, Parent = tab.Content,
     })
-    Hub.new("UICorner", { CornerRadius = UDim.new(0, 6) }, row)
+    Hub.new("UICorner", { CornerRadius = UDim.new(0, 9) }, row)
+    Hub.new("UIStroke", { Color = Hub.Theme.Lav, Transparency = 0.65, Thickness = 1 }, row)
     row.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             Config.ClassS.BodyPart = name
-            for _, r in ipairs(rows) do r.BackgroundColor3 = Hub.Theme.Panel end
-            row.BackgroundColor3 = Color3.fromRGB(58, 28, 52)
+            for _, r in ipairs(rows) do
+                Hub.tween(r, TweenInfo.new(0.15), { BackgroundColor3 = Hub.Theme.Panel })
+            end
+            Hub.tween(row, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(84, 44, 78) })
         end
     end)
     table.insert(rows, row)
