@@ -1,7 +1,7 @@
 --[[
-    FATASSES HUB - CLASS S (CLASS) MODULE
-    Sin :Fire() en señales (usa firesignal / atributos).
-    Aimlock suave con micro-temblor humano + sonido y línea visual.
+    FATASSES HUB - CLASS S MODULE
+    - Silent Aim: NO dispara solo; intercepta tu disparo y lo redirige
+    - Aimlock, Auto Shoot, Auto Aim, Auto Un-Aim, Body Part
 ]]
 
 local Hub = _G.FH_Hub
@@ -43,8 +43,16 @@ end
 
 local function findExperimentPlayer()
     for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer and (plr:FindFirstChild("Experiment") or (plr.Character and plr.Character:FindFirstChild("Experiment"))) then
-            return plr
+        if plr ~= LocalPlayer then
+            local exp = plr:FindFirstChild("Experiment")
+            if exp and (not exp:IsA("BoolValue") or exp.Value) then
+                return plr
+            end
+            local char = plr.Character
+            exp = char and char:FindFirstChild("Experiment")
+            if exp and (not exp:IsA("BoolValue") or exp.Value) then
+                return plr
+            end
         end
     end
     return nil
@@ -69,6 +77,38 @@ local function getPartFromCharacter(char, partName)
     return char:FindFirstChild(partName) or char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
 end
 
+local function getSilentTarget()
+    local expPlr = findExperimentPlayer()
+    if not expPlr or not expPlr.Character then return nil end
+    return getPartFromCharacter(expPlr.Character, State.BodyPart)
+end
+
+-- Hook para redirigir disparo del usuario
+local silentHookInstalled = false
+local function installSilentAimHook()
+    if silentHookInstalled then return end
+    if not (hookmetamethod and getnamecallmethod) then return end
+    local ok = pcall(function()
+        local oldNamecall
+        oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+            local method = getnamecallmethod()
+            if self == GunEvent and method == "FireServer" and State.SilentAim then
+                local args = {...}
+                if args[1] == "Shoot" then
+                    local target = getSilentTarget()
+                    if target then
+                        args[2] = target.Position
+                        return oldNamecall(self, table.unpack(args))
+                    end
+                end
+            end
+            return oldNamecall(self, ...)
+        end)
+    end)
+    if ok then silentHookInstalled = true end
+end
+installSilentAimHook()
+
 local function isPartVisible(part)
     if not part then return false end
     local origin = Camera.CFrame.Position
@@ -85,9 +125,7 @@ end
 
 local function stopAiming()
     local char = LocalPlayer.Character
-    if char then
-        char:SetAttribute("IsAiming", false)
-    end
+    if char then char:SetAttribute("IsAiming", false) end
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
     local gui = pg and pg:FindFirstChild("GunGui")
     local aimBtn = gui and gui:FindFirstChild("AimButton")
@@ -140,7 +178,6 @@ RunService.RenderStepped:Connect(function(dt)
     end
 
     if State.Aimlock and aiming then
-        -- Suavizado con micro-temblor humano
         local trem = Vector3.new(math.noise(tick() * 12, 0) * 0.04, math.noise(tick() * 12, 5) * 0.03, 0)
         local goalPos = targetPart.Position + trem
         local camPos = Camera.CFrame.Position
@@ -151,28 +188,18 @@ RunService.RenderStepped:Connect(function(dt)
         hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(goalPos.X, hrp.Position.Y, goalPos.Z))
     end
 
-    if aiming and visible then
+    if State.AutoShoot and aiming and visible then
         local pg = LocalPlayer:FindFirstChild("PlayerGui")
         local gui = pg and pg:FindFirstChild("GunGui")
-        local trigger = gui and gui:FindFirstChild("TriggerButton")
         local aimBtn = gui and gui:FindFirstChild("AimButton")
         local cd = aimBtn and aimBtn:FindFirstChild("CooldownText")
-
-        if State.AutoShoot and cd and cd.Text == "Active" and GunEvent then
+        if cd and cd.Text == "Active" and GunEvent then
             pcall(function()
                 GunEvent:FireServer("Shoot", targetPart.Position)
             end)
             if tick() - lastShotSound > 0.45 then
                 lastShotSound = tick()
                 U.PlaySound(SoundIDs.Click, 0.22, 0.7)
-            end
-        end
-
-        if State.SilentAim and GunEvent and (UserInputService:IsKeyDown(Enum.KeyCode.R) or (trigger and trigger.Visible)) then
-            if cd and cd.Text ~= "Active" then
-                pcall(function()
-                    GunEvent:FireServer("Shoot", targetPart.Position)
-                end)
             end
         end
     end
