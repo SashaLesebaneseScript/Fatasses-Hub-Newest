@@ -25,6 +25,7 @@ end
 
 UI:Section(tab, "stamina")
 UI:Toggle(tab, "inf stamina", false, function(v) Config.Movement.InfStamina = v end)
+UI:Hint(tab, "your stamina never drains, sprint forever")
 UI:Toggle(tab, "set max stamina", false, function(v)
     Config.Movement.MaxStam = v
     if v then Config.Movement.MinStam = false end
@@ -38,6 +39,7 @@ UI:TextBox(tab, "min stamina value", 175, function(n) Config.Movement.MinStamVal
 
 UI:Section(tab, "speed")
 UI:Toggle(tab, "extra speed points", false, function(v) Config.Movement.ExtraSpeed = v end)
+UI:Hint(tab, "adds to your normal walk and sprint speed")
 UI:Slider(tab, "speed points", 1, 50, 1, "", function(v) Config.Movement.SpeedPoints = v end)
 
 Hub.connect(UIS.InputBegan, function(input)
