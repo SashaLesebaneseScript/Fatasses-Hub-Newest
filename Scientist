@@ -7,9 +7,10 @@ local Hub = getgenv().FatassesHub
 if not Hub then return warn("[FH] Scientist: hub not found") end
 
 local S = Hub.Services
-local PlayerGui, UIS, RunService, VIM = S.Players.LocalPlayer:WaitForChild("PlayerGui"), S.UIS, S.RunService, S.VIM
+local PlayerGui = S.Players.LocalPlayer:WaitForChild("PlayerGui")
+local RunService, VIM = S.RunService, S.VIM
 local UI, Config, H = Hub.UI, Hub.Config, Hub.Helpers
-local tab = UI:GetTab("Scientist")
+local tab = UI:GetTab("scientist")
 if not tab then return end
 
 --============================ PATIENT ============================
@@ -39,8 +40,8 @@ local function autoPatient()
     )
 end
 
-UI:Section(tab, "PATIENT")
-UI:Toggle(tab, "Auto Patient", false, function(v)
+UI:Section(tab, "patient")
+UI:Toggle(tab, "auto patient", false, function(v)
     Config.Scientist.AutoPatient = v
     if not v then
         VIM:SendMouseButtonEvent(0, 0, 0, false, game, 1)
@@ -59,7 +60,7 @@ UI:Toggle(tab, "Auto Patient", false, function(v)
         end
     end)
 end)
-UI:Toggle(tab, "Insta Complete Patient", false, function(v) Config.Scientist.InstaPatient = v end)
+UI:Toggle(tab, "insta complete patient", false, function(v) Config.Scientist.InstaPatient = v end)
 
 --============================= TUBES =============================
 local sides = { Straight = { 0, 2 }, Corner = { 1, 2 }, Endpoint = { 2 }, TPipe = { 1, 2, 3 } }
@@ -174,19 +175,19 @@ local function solvePipes()
     end
 end
 
-UI:Section(tab, "TUBES")
-UI:Toggle(tab, "Auto Tube", false, function(v) Config.Scientist.AutoTube = v end)
-UI:Toggle(tab, "Anti Fake Tubes", false, function(v) Config.Scientist.AntiFake = v end)
-UI:Toggle(tab, "Insta Complete Tube", false, function(v) Config.Scientist.InstaTube = v end)
+UI:Section(tab, "tubes")
+UI:Toggle(tab, "auto tube", false, function(v) Config.Scientist.AutoTube = v end)
+UI:Toggle(tab, "anti fake tubes", false, function(v) Config.Scientist.AntiFake = v end)
+UI:Toggle(tab, "insta complete tube", false, function(v) Config.Scientist.InstaTube = v end)
 
 --============================= PANEL =============================
-UI:Section(tab, "PANEL")
-UI:Toggle(tab, "Auto Panel", false, function(v) Config.Scientist.AutoPanel = v end)
-UI:Toggle(tab, "Insta Complete Panel", false, function(v) Config.Scientist.InstaPanel = v end)
+UI:Section(tab, "panel")
+UI:Toggle(tab, "auto panel", false, function(v) Config.Scientist.AutoPanel = v end)
+UI:Toggle(tab, "insta complete panel", false, function(v) Config.Scientist.InstaPanel = v end)
 
-UI:Section(tab, "GLOBAL")
-UI:Button(tab, "End Round", function() H.spamComplete(40, 0.04) end)
-UI:Toggle(tab, "Stop Timer (use in last 4s)", false, function(v)
+UI:Section(tab, "global")
+UI:Button(tab, "end round", function() H.spamComplete(40, 0.04) end)
+UI:Toggle(tab, "stop timer (last 4s)", false, function(v)
     Config.Scientist.StopTimer = v
     if v then
         task.spawn(function()
@@ -197,7 +198,7 @@ UI:Toggle(tab, "Stop Timer (use in last 4s)", false, function(v)
         end)
     end
 end)
-UI:Toggle(tab, "Insta Complete All Classes", false, function(v) Config.Scientist.InstaAll = v end)
+UI:Toggle(tab, "insta complete all classes", false, function(v) Config.Scientist.InstaAll = v end)
 
 --============================ DRIVERS ============================
 Hub.connect(RunService.RenderStepped, function()
@@ -257,7 +258,7 @@ Hub.connect(RunService.Heartbeat, function()
                 c:SetAttribute("FHMarked", true)
                 local img = c:FindFirstChildOfClass("ImageButton")
                 if img then
-                    img.ImageColor3 = Color3.fromRGB(255, 90, 90)
+                    img.ImageColor3 = Color3.fromRGB(255, 110, 140)
                     img.ImageTransparency = 0.45
                 end
             end
