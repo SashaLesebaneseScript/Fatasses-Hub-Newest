@@ -10,7 +10,7 @@ local S = Hub.Services
 local UIS, RunService = S.UIS, S.RunService
 local LP = S.Players.LocalPlayer
 local UI, Config, H = Hub.UI, Hub.Config, Hub.Helpers
-local tab = UI:GetTab("Movement")
+local tab = UI:GetTab("movement")
 if not tab then return end
 
 local sprintKeys = {
@@ -23,22 +23,22 @@ local function sprinting()
     return toggleSprint
 end
 
-UI:Section(tab, "STAMINA")
-UI:Toggle(tab, "Inf Stamina", false, function(v) Config.Movement.InfStamina = v end)
-UI:Toggle(tab, "Set Max Stamina", false, function(v)
+UI:Section(tab, "stamina")
+UI:Toggle(tab, "inf stamina", false, function(v) Config.Movement.InfStamina = v end)
+UI:Toggle(tab, "set max stamina", false, function(v)
     Config.Movement.MaxStam = v
     if v then Config.Movement.MinStam = false end
 end)
-UI:TextBox(tab, "Max Stamina Value", 175, function(n) Config.Movement.MaxStamVal = n end)
-UI:Toggle(tab, "Set Min Stamina", false, function(v)
+UI:TextBox(tab, "max stamina value", 175, function(n) Config.Movement.MaxStamVal = n end)
+UI:Toggle(tab, "set min stamina", false, function(v)
     Config.Movement.MinStam = v
     if v then Config.Movement.MaxStam = false end
 end)
-UI:TextBox(tab, "Min Stamina Value", 175, function(n) Config.Movement.MinStamVal = n end)
+UI:TextBox(tab, "min stamina value", 175, function(n) Config.Movement.MinStamVal = n end)
 
-UI:Section(tab, "SPEED")
-UI:Toggle(tab, "Extra Speed Points", false, function(v) Config.Movement.ExtraSpeed = v end)
-UI:Slider(tab, "Speed Points", 1, 50, 1, "", function(v) Config.Movement.SpeedPoints = v end)
+UI:Section(tab, "speed")
+UI:Toggle(tab, "extra speed points", false, function(v) Config.Movement.ExtraSpeed = v end)
+UI:Slider(tab, "speed points", 1, 50, 1, "", function(v) Config.Movement.SpeedPoints = v end)
 
 Hub.connect(UIS.InputBegan, function(input)
     if sprintKeys[input.KeyCode] then held[input.KeyCode] = true end
