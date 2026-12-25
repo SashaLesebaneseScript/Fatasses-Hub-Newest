@@ -1,5 +1,8 @@
 --[[
-    FATASSES HUB - CLASS A MODULE
+    FATASSES HUB - CLASS A MODULE (corregido)
+    - Auto Heal: cura a otros con StartVisuals + HealTick real
+    - Auto Heal Self: cura al local
+    - No Cooldown: refresca cooldown constantemente
 ]]
 
 local Hub = _G.FH_Hub
@@ -17,15 +20,33 @@ local HealingEvent = nil
 local function getHealingEvent()
     if HealingEvent and HealingEvent.Parent then return HealingEvent end
     local ab = ReplicatedStorage:FindFirstChild("HealingAbility")
-    if ab then
-        HealingEvent = ab:FindFirstChild("HealingEvent")
-    end
+    if not ab then return nil end
+    HealingEvent = ab:FindFirstChild("HealingEvent")
     return HealingEvent
 end
 
-local lastMoneyTick = 0
+local function isExperiment(plr)
+    local exp = plr:FindFirstChild("Experiment")
+    if exp then
+        if exp:IsA("BoolValue") then return exp.Value end
+        return true
+    end
+    local char = plr.Character
+    exp = char and char:FindFirstChild("Experiment")
+    if exp then
+        if exp:IsA("BoolValue") then return exp.Value end
+        return true
+    end
+    return false
+end
+
+local currentTarget = nil
 local lastHealTick = 0
-local lastSelfTick = 0
+local lastStartVisual = 0
+local lastSelf = 0
+local lastSelfVisual = 0
+local lastMoney = 0
+local lastCooldownCheck = 0
 local lastPulseSound = 0
 
 RunService.Heartbeat:Connect(function()
@@ -33,8 +54,17 @@ RunService.Heartbeat:Connect(function()
     if not ev then return end
     local now = tick()
 
-    if State.MoneySpam and now - lastMoneyTick >= 0.05 then
-        lastMoneyTick = now
+    -- No Cooldown
+    if State.NoCooldown and now - lastCooldownCheck >= 0.15 then
+        lastCooldownCheck = now
+        pcall(function()
+            ev:FireServer("RequestCooldownCheck")
+        end)
+    end
+
+    -- Dinero
+    if State.MoneySpam and now - lastMoney >= 0.05 then
+        lastMoney = now
         for _ = 1, 20 do
             pcall(function()
                 ev:FireServer("HealTick", LocalPlayer)
@@ -43,43 +73,74 @@ RunService.Heartbeat:Connect(function()
         end
     end
 
-    if (State.AutoHealSelf or State.InfiniteHealing) and now - lastSelfTick >= 0.2 then
-        lastSelfTick = now
-        pcall(function()
-            ev:FireServer("HealTick", LocalPlayer)
-            if State.InfiniteHealing then
-                ev:FireServer("GiveSpeedBoost")
+    -- Auto Heal Self / Infinite Healing
+    local selfChar = LocalPlayer.Character
+    local selfHum = selfChar and selfChar:FindFirstChildOfClass("Humanoid")
+    if selfHum and selfHum.Health > 0 then
+        if (State.AutoHealSelf or State.InfiniteHealing) and now - lastSelf >= 0.2 then
+            lastSelf = now
+            pcall(function()
+                if State.AutoHealSelf then
+                    selfHum.Health = selfHum.MaxHealth
+                end
+                if now - lastSelfVisual >= 1 then
+                    lastSelfVisual = now
+                    ev:FireServer("StartVisuals", LocalPlayer)
+                end
+                ev:FireServer("HealTick", LocalPlayer)
+                if State.InfiniteHealing then
+                    ev:FireServer("GiveSpeedBoost")
+                end
+            end)
+            if now - lastPulseSound > 1.2 then
+                lastPulseSound = now
+                U.PlaySound(SoundIDs.Tick, 0.12, 1.3)
             end
-        end)
-        if now - lastPulseSound > 1.2 then
-            lastPulseSound = now
-            U.PlaySound(SoundIDs.Tick, 0.12, 1.3)
         end
     end
 
-    if State.AutoHeal and now - lastHealTick >= 0.2 then
-        lastHealTick = now
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= LocalPlayer then
-                local exp = plr:FindFirstChild("Experiment")
-                local isExp = exp ~= nil
-                if not isExp and plr.Character then
-                    local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-                    if hum and hum.Health < hum.MaxHealth then
-                        pcall(function()
-                            ev:FireServer("StartVisuals", plr)
-                            ev:FireServer("HealTick", plr)
-                            ev:FireServer("GiveSpeedBoost")
-                        end)
-                    end
+    -- Auto Heal otros
+    if State.AutoHeal then
+        local function validTarget(plr)
+            if not plr or plr == LocalPlayer then return false end
+            if isExperiment(plr) then return false end
+            local char = plr.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            return hum and hum.Health > 0 and hum.Health < hum.MaxHealth
+        end
+
+        if not validTarget(currentTarget) then
+            currentTarget = nil
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if validTarget(plr) then
+                    currentTarget = plr
+                    break
                 end
             end
         end
-    end
 
-    if State.NoCooldown and now - lastHealTick >= 0.1 then
-        pcall(function()
-            ev:FireServer("RequestCooldownCheck")
-        end)
+        if currentTarget then
+            local char = currentTarget.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 and hum.Health < hum.MaxHealth then
+                if now - lastStartVisual >= 1.2 then
+                    lastStartVisual = now
+                    pcall(function()
+                        ev:FireServer("StartVisuals", currentTarget)
+                    end)
+                end
+                if now - lastHealTick >= 0.35 then
+                    lastHealTick = now
+                    pcall(function()
+                        ev:FireServer("HealTick", currentTarget)
+                    end)
+                end
+            else
+                pcall(function()
+                    ev:FireServer("GiveSpeedBoost")
+                end)
+                currentTarget = nil
+            end
+        end
     end
 end)
