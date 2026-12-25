@@ -1,7 +1,7 @@
 --[[
-    FATASSES HUB • BETA
-    LoaderFuh' — pulls every module from the repo, runs them in order,
-    keeps them invisible until the build finishes.
+    FATASSES HUB • BETA • kawaii loader
+    Pulls every module from the repo, runs them in order.
+    Modules stay invisible until the build finishes.
 ]]
 
 local Players      = game:GetService("Players")
@@ -33,12 +33,18 @@ local Hub = {
         TweenService = TweenService, VIM = VIM, CoreGui = CG,
     },
     Theme = {
-        Accent  = Color3.fromRGB(255, 92, 190),
-        Accent2 = Color3.fromRGB(190, 120, 255),
-        Bg      = Color3.fromRGB(11, 9, 15),
-        Panel   = Color3.fromRGB(21, 17, 27),
-        Text    = Color3.fromRGB(235, 230, 245),
-        Sub     = Color3.fromRGB(150, 140, 165),
+        Pink     = Color3.fromRGB(255, 158, 205),
+        PinkSoft = Color3.fromRGB(255, 214, 234),
+        Lav      = Color3.fromRGB(198, 160, 255),
+        Mint     = Color3.fromRGB(164, 255, 216),
+        Cream    = Color3.fromRGB(255, 246, 251),
+        Bg       = Color3.fromRGB(30, 21, 39),
+        Bg2      = Color3.fromRGB(41, 28, 53),
+        Panel    = Color3.fromRGB(50, 34, 62),
+        Panel2   = Color3.fromRGB(58, 40, 71),
+        Text     = Color3.fromRGB(255, 241, 249),
+        Sub      = Color3.fromRGB(199, 172, 214),
+        Accent   = Color3.fromRGB(255, 158, 205),
     },
     Config = {
         Movement = {
@@ -52,12 +58,12 @@ local Hub = {
             Enabled = true, Patient = false, Tube = false, Panel = false,
             TaskProgress = false, Names = {}, Hp = {},
             Colors = {
-                Experiment = Color3.fromRGB(128, 16, 48),
-                Scientist  = Color3.fromRGB(32, 120, 96),
-                ClassS     = Color3.fromRGB(255, 190, 40),
-                ClassA     = Color3.fromRGB(140, 255, 200),
-                Lobby      = Color3.fromRGB(150, 150, 150),
-                Task       = Color3.fromRGB(0, 220, 255),
+                Experiment = Color3.fromRGB(176, 42, 78),
+                Scientist  = Color3.fromRGB(52, 148, 118),
+                ClassS     = Color3.fromRGB(255, 196, 84),
+                ClassA     = Color3.fromRGB(160, 255, 214),
+                Lobby      = Color3.fromRGB(168, 168, 178),
+                Task       = Color3.fromRGB(126, 236, 255),
             },
         },
     },
@@ -92,6 +98,12 @@ function Hub.guiParent()
         if ok and h then return h end
     end
     return CG
+end
+
+function Hub.tween(inst, info, goal)
+    local t = TweenService:Create(inst, info, goal)
+    t:Play()
+    return t
 end
 
 Hub.Helpers = {}
@@ -218,81 +230,134 @@ local TIPS = {
 }
 
 local T = Hub.Theme
-local gui = Hub.new("ScreenGui", {
+local new = Hub.new
+local gui = new("ScreenGui", {
     Name = "FatassesLoader", ResetOnSpawn = false, IgnoreGuiInset = true,
-    DisplayOrder = 5000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-    Parent = Hub.guiParent(),
+    DisplayOrder = 5000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = Hub.guiParent(),
 })
 GENV.FatassesLoader = gui
 
-local dim = Hub.new("Frame", {
-    Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
-    BackgroundTransparency = 0.35, Parent = gui,
-})
-local card = Hub.new("Frame", {
-    Size = UDim2.fromOffset(430, 216), AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = Color3.fromRGB(10, 7, 12), Parent = dim,
-})
-Hub.new("UICorner", { CornerRadius = UDim.new(0, 16) }, card)
-Hub.new("UIStroke", { Color = T.Accent, Thickness = 1.6, Transparency = 0.15 }, card)
-
-local badge = Hub.new("Frame", {
-    Size = UDim2.fromOffset(52, 52), Position = UDim2.new(0.5, -26, 0, 16),
-    BackgroundColor3 = Color3.fromRGB(14, 10, 18), Parent = card,
-})
-Hub.new("UICorner", { CornerRadius = UDim.new(1, 0) }, badge)
-Hub.new("UIStroke", { Color = T.Accent, Thickness = 2 }, badge)
-Hub.new("TextLabel", {
-    Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "FH",
-    TextColor3 = T.Accent, Font = Enum.Font.GothamBlack, TextSize = 20, Parent = badge,
-})
-Hub.new("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 0, 78),
-    BackgroundTransparency = 1, Text = "FATASSES HUB", TextColor3 = T.Accent,
-    Font = Enum.Font.GothamBlack, TextSize = 26, Parent = card,
-})
-Hub.new("TextLabel", {
-    Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 104),
-    BackgroundTransparency = 1, Text = "BETA VERSION", TextColor3 = T.Sub,
-    Font = Enum.Font.GothamMedium, TextSize = 11, Parent = card,
+local dim = new("Frame", {
+    Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(18, 10, 24),
+    BackgroundTransparency = 0.3, Parent = gui,
 })
 
-local status = Hub.new("TextLabel", {
-    Size = UDim2.new(1, -40, 0, 18), Position = UDim2.new(0, 20, 0, 126),
-    BackgroundTransparency = 1, Text = PHRASES[1], TextColor3 = T.Text,
-    Font = Enum.Font.GothamMedium, TextSize = 13, TextWrapped = true, Parent = card,
+local card = new("Frame", {
+    Size = UDim2.fromOffset(420, 250), AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.Bg, Parent = dim,
+})
+new("UICorner", { CornerRadius = UDim.new(0, 24) }, card)
+local stroke = new("UIStroke", { Thickness = 2, Transparency = 0 }, card)
+new("UIGradient", {
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, T.Pink),
+        ColorSequenceKeypoint.new(0.5, T.Lav),
+        ColorSequenceKeypoint.new(1, T.Mint),
+    }),
+}, stroke)
+
+-- soft inner glow band
+local glow = new("Frame", {
+    Size = UDim2.new(1, -24, 0, 66), Position = UDim2.new(0, 12, 0, 12),
+    BackgroundColor3 = T.Pink, BackgroundTransparency = 0.86, Parent = card,
+})
+new("UICorner", { CornerRadius = UDim.new(0, 18) }, glow)
+
+-- sparkles
+for i = 1, 9 do
+    local sp = new("TextLabel", {
+        Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, Text = "✦",
+        TextColor3 = (i % 2 == 0) and T.Lav or T.PinkSoft, TextSize = math.random(9, 14),
+        Position = UDim2.fromScale(math.random(6, 94) / 100, math.random(4, 90) / 100),
+        Rotation = math.random(0, 360), Parent = card,
+    })
+    task.spawn(function()
+        while sp.Parent do
+            Hub.tween(sp, TweenInfo.new(1.4 + math.random() * 1.2, Enum.EasingStyle.Sine,
+                Enum.EasingDirection.InOut, -1, true), {
+                Position = sp.Position + UDim2.fromOffset(math.random(-10, 10), math.random(-14, -6)),
+                Rotation = sp.Rotation + math.random(-90, 90),
+                TextTransparency = 0.55,
+            })
+            task.wait(1.6 + math.random())
+        end
+    end)
+end
+
+-- beating heart
+local heart = new("TextLabel", {
+    Size = UDim2.fromOffset(60, 60), Position = UDim2.new(0.5, -30, 0, 16),
+    BackgroundTransparency = 1, Text = "♥", TextColor3 = T.Pink,
+    Font = Enum.Font.GothamBlack, TextSize = 42, Parent = card,
+})
+task.spawn(function()
+    while heart.Parent do
+        Hub.tween(heart, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            TextSize = 50, TextColor3 = T.Lav,
+        })
+        task.wait(0.34)
+        Hub.tween(heart, TweenInfo.new(0.42, Enum.EasingStyle.Sine), {
+            TextSize = 42, TextColor3 = T.Pink,
+        })
+        task.wait(0.42)
+    end
+end)
+
+new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 0, 82), BackgroundTransparency = 1,
+    Text = "FATASSES HUB", TextColor3 = T.Cream, Font = Enum.Font.GothamBlack,
+    TextSize = 27, Parent = card,
+})
+new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 110), BackgroundTransparency = 1,
+    Text = "✧ beta version ✧", TextColor3 = T.Sub, Font = Enum.Font.GothamMedium,
+    TextSize = 11, Parent = card,
 })
 
-local track = Hub.new("Frame", {
-    Size = UDim2.new(1, -40, 0, 8), Position = UDim2.new(0, 20, 0, 152),
-    BackgroundColor3 = Color3.fromRGB(45, 38, 55), Parent = card,
+local status = new("TextLabel", {
+    Size = UDim2.new(1, -40, 0, 18), Position = UDim2.new(0, 20, 0, 134), BackgroundTransparency = 1,
+    Text = PHRASES[1], TextColor3 = T.PinkSoft, Font = Enum.Font.GothamMedium,
+    TextSize = 12.5, TextWrapped = true, Parent = card,
 })
-Hub.new("UICorner", { CornerRadius = UDim.new(1, 0) }, track)
-local fill = Hub.new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = T.Accent, Parent = track })
-Hub.new("UICorner", { CornerRadius = UDim.new(1, 0) }, fill)
-local knob = Hub.new("Frame", {
-    Size = UDim2.fromOffset(16, 16), AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = UDim2.new(0, 0, 0.5, 0), BackgroundColor3 = Color3.new(1, 1, 1), Parent = track,
-})
-Hub.new("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
-Hub.new("UIStroke", { Color = T.Accent, Thickness = 2 }, knob)
 
-local tip = Hub.new("TextLabel", {
-    Size = UDim2.new(1, -110, 0, 16), Position = UDim2.new(0, 20, 1, -34),
-    BackgroundTransparency = 1, Text = TIPS[1], TextColor3 = T.Sub,
-    Font = Enum.Font.Gotham, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
-    TextTruncate = Enum.TextTruncate.AtEnd, Parent = card,
+local track = new("Frame", {
+    Size = UDim2.new(1, -40, 0, 10), Position = UDim2.new(0, 20, 0, 162),
+    BackgroundColor3 = Color3.fromRGB(62, 44, 76), Parent = card,
 })
-local pct = Hub.new("TextLabel", {
-    Size = UDim2.fromOffset(70, 16), Position = UDim2.new(1, -90, 1, -34),
-    BackgroundTransparency = 1, Text = "0%", TextColor3 = T.Accent,
-    Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, Parent = card,
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, track)
+local fill = new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = T.Pink, Parent = track })
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, fill)
+new("UIGradient", {
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, T.Pink),
+        ColorSequenceKeypoint.new(0.6, T.Lav),
+        ColorSequenceKeypoint.new(1, T.Mint),
+    }),
+}, fill)
+local knob = new("Frame", {
+    Size = UDim2.fromOffset(18, 18), AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.new(0, 0, 0.5, 0), BackgroundColor3 = T.Cream, Parent = track,
+})
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
+new("UIStroke", { Color = T.Pink, Thickness = 2 }, knob)
+
+local tip = new("TextLabel", {
+    Size = UDim2.new(1, -110, 0, 16), Position = UDim2.new(0, 20, 1, -40), BackgroundTransparency = 1,
+    Text = TIPS[1], TextColor3 = T.Sub, Font = Enum.Font.Gotham, TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = card,
+})
+local pct = new("TextLabel", {
+    Size = UDim2.fromOffset(70, 16), Position = UDim2.new(1, -90, 1, -40), BackgroundTransparency = 1,
+    Text = "0%", TextColor3 = T.Pink, Font = Enum.Font.GothamBold, TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Right, Parent = card,
 })
 
 local function progress(alpha, phraseIndex)
     local a = math.clamp(alpha, 0, 1)
-    TweenService:Create(fill, TweenInfo.new(0.25), { Size = UDim2.fromScale(a, 1) }):Play()
-    TweenService:Create(knob, TweenInfo.new(0.25), { Position = UDim2.fromScale(a, 0.5) }):Play()
+    Hub.tween(fill, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(a, 1) })
+    Hub.tween(knob, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Position = UDim2.fromScale(a, 0.5),
+    })
     pct.Text = math.floor(a * 100) .. "%"
     if phraseIndex and PHRASES[phraseIndex] then status.Text = PHRASES[phraseIndex] end
     tip.Text = TIPS[math.random(1, #TIPS)]
@@ -332,11 +397,13 @@ for index, name in ipairs(FILES) do
 end
 
 progress(1, #PHRASES)
-task.wait(0.5)
-TweenService:Create(gui, TweenInfo.new(0.3), {}):Play()
+task.wait(0.45)
+Hub.tween(card, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+    Size = UDim2.fromOffset(340, 210), BackgroundTransparency = 1,
+})
+Hub.tween(stroke, TweenInfo.new(0.28), { Transparency = 1 })
 task.wait(0.3)
 gui:Destroy()
 GENV.FatassesLoader = nil
 
-if Hub.UI.Main then Hub.UI.Main.Visible = true end
-if Hub.UI.Select and Hub.UI.Tabs[1] then Hub.UI:Select(Hub.UI.Tabs[1]) end
+if Hub.UI.Open then Hub.UI:Open() end
