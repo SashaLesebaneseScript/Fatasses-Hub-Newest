@@ -1,228 +1,58 @@
-if getgenv().FH_MOVEMENT_LOADED then return end
+--[[
+    FATASSES HUB - MOVEMENT MODULE
+]]
 
-local FH = getgenv().FH
-if not FH or not FH.panel then return end
-
-getgenv().FH_MOVEMENT_LOADED = true
+local Hub = _G.FH_Hub
+if not Hub then return end
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
+local State = Hub.State.Movement
 
-local State = {
-    InfStamina = false,
-    SetMaxStamina = false,
-    SetMinStamina = false,
-    ExtraSpeed = false,
-    MaxValue = 100,
-    MinValue = 0,
-    SpeedValue = 1
-}
+local char, hum, stam, canSprint
 
-local function getSprintValues()
-    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    if not playerGui then return nil end
-
-    local sprintGui = playerGui:FindFirstChild("SprintGui")
-    if not sprintGui then return nil end
-
-    local scriptObject = sprintGui:FindFirstChild("SprintScript")
-    local stamina = sprintGui:FindFirstChild("Stam")
-
-    return sprintGui, scriptObject, stamina
+local function bindCharacter(c)
+    if not c then return end
+    char = c
+    hum = c:WaitForChild("Humanoid", 5)
+    stam = c:WaitForChild("Stam", 5)
+    canSprint = c:WaitForChild("CanSprint", 5)
 end
 
-local function getHumanoid()
-    local character = LocalPlayer.Character
-    return character and character:FindFirstChildOfClass("Humanoid")
+LocalPlayer.CharacterAdded:Connect(bindCharacter)
+if LocalPlayer.Character then
+    bindCharacter(LocalPlayer.Character)
 end
 
-local function createInput(name, defaultValue, minimum, maximum)
-    local container = FH.UIKit.new("Frame", {
-        Size = UDim2.new(1, -6, 0, 44),
-        BackgroundColor3 = FH.C.bg_card,
-        BackgroundTransparency = 0.1,
-        BorderSizePixel = 0
-    }, FH.oc)
-
-    FH.UIKit.corner(container, 12)
-    FH.UIKit.stroke(container, FH.C.border, 1, 0.7)
-
-    FH.UIKit.new("TextLabel", {
-        Size = UDim2.new(0.55, 0, 1, 0),
-        Position = UDim2.new(0, 14, 0, 0),
-        BackgroundTransparency = 1,
-        Text = name,
-        TextColor3 = FH.C.text,
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, container)
-
-    local input = FH.UIKit.new("TextBox", {
-        Size = UDim2.new(0, 90, 0, 30),
-        Position = UDim2.new(1, -102, 0.5, -15),
-        BackgroundColor3 = FH.C.bg_dark,
-        Text = tostring(defaultValue),
-        TextColor3 = FH.C.text,
-        PlaceholderText = tostring(defaultValue),
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        ClearTextOnFocus = false
-    }, container)
-
-    FH.UIKit.corner(input, 8)
-    FH.UIKit.stroke(input, FH.C.accent, 1, 0.4)
-
-    input.FocusLost:Connect(function()
-        local value = tonumber(input.Text)
-
-        if not value then
-            input.Text = tostring(defaultValue)
-            return
-        end
-
-        value = math.clamp(math.floor(value), minimum, maximum)
-        input.Text = tostring(value)
-
-        if name == "Maximum Stamina" then
-            State.MaxValue = value
-        elseif name == "Minimum Stamina" then
-            State.MinValue = value
-        end
-    end)
-
-    return input
-end
-
-local function createSpeedSlider()
-    local container = FH.UIKit.new("Frame", {
-        Size = UDim2.new(1, -6, 0, 62),
-        BackgroundColor3 = FH.C.bg_card,
-        BackgroundTransparency = 0.1,
-        BorderSizePixel = 0
-    }, FH.oc)
-
-    FH.UIKit.corner(container, 12)
-    FH.UIKit.stroke(container, FH.C.border, 1, 0.7)
-
-    local title = FH.UIKit.new("TextLabel", {
-        Size = UDim2.new(0.7, 0, 0, 24),
-        Position = UDim2.new(0, 14, 0, 5),
-        BackgroundTransparency = 1,
-        Text = "Speed Points",
-        TextColor3 = FH.C.text,
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, container)
-
-    local valueLabel = FH.UIKit.new("TextLabel", {
-        Size = UDim2.new(0, 45, 0, 24),
-        Position = UDim2.new(1, -58, 0, 5),
-        BackgroundTransparency = 1,
-        Text = "1",
-        TextColor3 = FH.C.accent4,
-        Font = Enum.Font.GothamBlack,
-        TextSize = 13
-    }, container)
-
-    local track = FH.UIKit.new("Frame", {
-        Size = UDim2.new(1, -28, 0, 6),
-        Position = UDim2.new(0, 14, 0, 43),
-        BackgroundColor3 = FH.C.bg_dark,
-        BorderSizePixel = 0
-    }, container)
-
-    FH.UIKit.round(track)
-
-    local fill = FH.UIKit.new("Frame", {
-        Size = UDim2.new(0, 0, 1, 0),
-        BackgroundColor3 = FH.C.accent,
-        BorderSizePixel = 0
-    }, track)
-
-    FH.UIKit.round(fill)
-
-    local knob = FH.UIKit.new("Frame", {
-        Size = UDim2.new(0, 14, 0, 14),
-        Position = UDim2.new(0, -7, 0.5, -7),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BorderSizePixel = 0
-    }, fill)
-
-    FH.UIKit.round(knob)
-
-    local button = FH.UIKit.new("TextButton", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1,
-        Text = ""
-    }, track)
-
-    local dragging = false
-
-    local function update(x)
-        local percent = math.clamp((x - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
-        local value = math.clamp(math.floor(1 + percent * 49 + 0.5), 1, 50)
-
-        State.SpeedValue = value
-        valueLabel.Text = tostring(value)
-        fill.Size = UDim2.new((value - 1) / 49, 0, 1, 0)
-    end
-
-    button.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            update(input.Position.X)
-        end
-    end)
-
-    button.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
-    end)
-
-    FH.UI.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            update(input.Position.X)
-        end
-    end)
-end
-
-local oldPanel = FH.panel
-
-FH.panel = function(...)
-    oldPanel(...)
-
-    if FH.pestana ~= "Movement" then
+RunService.RenderStepped:Connect(function(dt)
+    if not char or not char.Parent then
+        if LocalPlayer.Character then bindCharacter(LocalPlayer.Character) end
         return
     end
+    if not hum or hum.Health <= 0 then return end
 
-    FH.crearSeccion("Stamina")
+    -- Stamina
+    if stam then
+        if State.InfStamina then
+            local maxS = State.UseMaxStamina and State.MaxStaminaValue or 225
+            stam.Value = maxS
+        else
+            if State.UseMaxStamina then
+                stam.Value = math.max(stam.Value, State.MaxStaminaValue)
+            end
+            if State.UseMinStamina and stam.Value < State.MinStaminaValue then
+                stam.Value = State.MinStaminaValue
+            end
+        end
+    end
 
-    FH.crearOpcion("Inf Stamina", function(enabled)
-        State.InfStamina = enabled
-    end)
-
-    FH.crearOpcion("Set Max Stamina", function(enabled)
-        State.SetMaxStamina = enabled
-    end)
-
-    createInput("Maximum Stamina", State.MaxValue, 1, 100000)
-
-    FH.crearOpcion("Set Min Stamina", function(enabled)
-        State.SetMinStamina = enabled
-    end)
-
-    createInput("Minimum Stamina", State.MinValue, 0, 100000)
-
-    FH.crearSeccion("Movement")
-
-    FH.crearOpcion("Extra Speedy Points", function(enabled)
-        State.ExtraSpeed = enabled
-    end)
-
-    createSpeedSlider()
-end
-
-FH.MovementState = State
+    -- Extra Speed Points
+    if State.UseExtraSpeed then
+        local bonus = State.ExtraSpeed
+        local aiming = char:GetAttribute("IsAiming") or false
+        local moving = hum.MoveDirection.Magnitude > 0
+        local base = aiming and 8 or (moving and (hum.WalkSpeed > 15 and 30 or 10) or 10)
+        hum.WalkSpeed = base + bonus
+    end
+end)
