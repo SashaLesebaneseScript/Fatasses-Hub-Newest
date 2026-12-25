@@ -1,7 +1,6 @@
 --[[
     FATASSES HUB • ESP
-    Role highlights (Experiment / Scientist / Class S / Class A / Lobby),
-    object highlights (Patients / Tubes / Panels) and task progress.
+    Role highlights, object highlights, task progress.
 ]]
 
 local Hub = getgenv().FatassesHub
@@ -11,7 +10,7 @@ local S = Hub.Services
 local Players, RunService, new = S.Players, S.RunService, Hub.new
 local LP = Players.LocalPlayer
 local UI, Config = Hub.UI, Hub.Config
-local tab = UI:GetTab("ESP")
+local tab = UI:GetTab("esp")
 if not tab then return end
 
 local folder = new("Folder", { Name = "FatassesESP", Parent = workspace })
@@ -24,20 +23,20 @@ local function entry(inst)
     d = {}
     local hl = new("Highlight", {
         Name = "FH_HL", DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
-        FillTransparency = 0.65, OutlineTransparency = 0.1, Parent = folder,
+        FillTransparency = 0.62, OutlineTransparency = 0.1, Parent = folder,
     })
     hl.Adornee = inst
     local bb = new("BillboardGui", {
-        Name = "FH_BB", AlwaysOnTop = true, Size = UDim2.fromOffset(180, 42),
+        Name = "FH_BB", AlwaysOnTop = true, Size = UDim2.fromOffset(180, 44),
         StudsOffset = Vector3.new(0, 3.2, 0), MaxDistance = 1200, Adornee = inst, Parent = folder,
     })
     local nameL = new("TextLabel", {
-        Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, Text = "",
+        Size = UDim2.new(1, 0, 0, 19), BackgroundTransparency = 1, Text = "",
         TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 12,
         TextStrokeTransparency = 0.3, Parent = bb,
     })
     local hpL = new("TextLabel", {
-        Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 18), BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 19), BackgroundTransparency = 1,
         Text = "", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamMedium,
         TextSize = 11, TextStrokeTransparency = 0.3, Parent = bb,
     })
@@ -62,26 +61,26 @@ local function classify(player, exp, ch)
     return "Lobby"
 end
 
-UI:Section(tab, "PLAYER ESP")
-UI:Toggle(tab, "ESP Players", true, function(v) Config.Esp.Enabled = v end)
-UI:Chips(tab, "ESP PLAYERS NAME", { "Experiment", "Lobby", "Scientist", "Class S", "Class A" },
+UI:Section(tab, "player esp")
+UI:Toggle(tab, "esp players", true, function(v) Config.Esp.Enabled = v end)
+UI:Chips(tab, "esp players name", { "Experiment", "Lobby", "Scientist", "Class S", "Class A" },
     function(role, on) Config.Esp.Names[role] = on end)
-UI:Chips(tab, "ESP PLAYERS HP", { "Experiment", "Lobby", "Scientist", "Class S", "Class A" },
+UI:Chips(tab, "esp players hp", { "Experiment", "Lobby", "Scientist", "Class S", "Class A" },
     function(role, on) Config.Esp.Hp[role] = on end)
 
-UI:Section(tab, "ROLE COLORS")
-UI:ColorPicker(tab, "Experiment Color", Config.Esp.Colors.Experiment, function(c) Config.Esp.Colors.Experiment = c end)
-UI:ColorPicker(tab, "Scientist Color", Config.Esp.Colors.Scientist, function(c) Config.Esp.Colors.Scientist = c end)
-UI:ColorPicker(tab, "Class S Color", Config.Esp.Colors.ClassS, function(c) Config.Esp.Colors.ClassS = c end)
-UI:ColorPicker(tab, "Class A Color", Config.Esp.Colors.ClassA, function(c) Config.Esp.Colors.ClassA = c end)
-UI:ColorPicker(tab, "Lobby Color", Config.Esp.Colors.Lobby, function(c) Config.Esp.Colors.Lobby = c end)
+UI:Section(tab, "role colors")
+UI:ColorPicker(tab, "experiment color", Config.Esp.Colors.Experiment, function(c) Config.Esp.Colors.Experiment = c end)
+UI:ColorPicker(tab, "scientist color", Config.Esp.Colors.Scientist, function(c) Config.Esp.Colors.Scientist = c end)
+UI:ColorPicker(tab, "class s color", Config.Esp.Colors.ClassS, function(c) Config.Esp.Colors.ClassS = c end)
+UI:ColorPicker(tab, "class a color", Config.Esp.Colors.ClassA, function(c) Config.Esp.Colors.ClassA = c end)
+UI:ColorPicker(tab, "lobby color", Config.Esp.Colors.Lobby, function(c) Config.Esp.Colors.Lobby = c end)
 
-UI:Section(tab, "OBJECT ESP")
-UI:Toggle(tab, "ESP Patients", false, function(v) Config.Esp.Patient = v end)
-UI:Toggle(tab, "ESP Tubes", false, function(v) Config.Esp.Tube = v end)
-UI:Toggle(tab, "ESP Panels", false, function(v) Config.Esp.Panel = v end)
-UI:Toggle(tab, "ESP Task Progress", false, function(v) Config.Esp.TaskProgress = v end)
-UI:ColorPicker(tab, "Tasks Color", Config.Esp.Colors.Task, function(c) Config.Esp.Colors.Task = c end)
+UI:Section(tab, "object esp")
+UI:Toggle(tab, "esp patients", false, function(v) Config.Esp.Patient = v end)
+UI:Toggle(tab, "esp tubes", false, function(v) Config.Esp.Tube = v end)
+UI:Toggle(tab, "esp panels", false, function(v) Config.Esp.Panel = v end)
+UI:Toggle(tab, "esp task progress", false, function(v) Config.Esp.TaskProgress = v end)
+UI:ColorPicker(tab, "tasks color", Config.Esp.Colors.Task, function(c) Config.Esp.Colors.Task = c end)
 
 task.spawn(function()
     local acc = 0
@@ -102,13 +101,13 @@ task.spawn(function()
                     d.HL.FillColor = col
                     d.HL.OutlineColor = col
                     d.HL.Enabled = Config.Esp.Enabled
-                    d.Name.Text = p.DisplayName
+                    d.Name.Text = "♥ " .. p.DisplayName
                     d.Name.TextColor3 = col
                     d.Name.Visible = Config.Esp.Enabled and Config.Esp.Names[role] or false
                     d.HP.Visible = Config.Esp.Enabled and Config.Esp.Hp[role] or false
                     if d.HP.Visible then
                         d.HP.Text = math.floor(hum.Health) .. " / " .. math.floor(hum.MaxHealth)
-                        d.HP.TextColor3 = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(255, 70, 70), 1 - hum.Health / hum.MaxHealth)
+                        d.HP.TextColor3 = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(255, 90, 120), 1 - hum.Health / hum.MaxHealth)
                     end
                     d.BB.Enabled = Config.Esp.Enabled
                 end
@@ -125,7 +124,7 @@ task.spawn(function()
                             d.HL.OutlineColor = Config.Esp.Colors.Task
                             d.HL.Enabled = Config.Esp.Enabled and toggle or false
                             d.BB.Enabled = Config.Esp.Enabled and (toggle or Config.Esp.TaskProgress)
-                            d.Name.Text = kind
+                            d.Name.Text = "✦ " .. kind
                             d.Name.TextColor3 = Config.Esp.Colors.Task
                             d.Name.Visible = Config.Esp.Enabled and toggle or false
                             local bill = top:FindFirstChild("BillboardGui")
