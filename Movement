@@ -32,7 +32,6 @@ RunService.RenderStepped:Connect(function(dt)
     end
     if not hum or hum.Health <= 0 then return end
 
-    -- Stamina
     if stam then
         if State.InfStamina then
             local maxS = State.UseMaxStamina and State.MaxStaminaValue or 225
@@ -47,7 +46,6 @@ RunService.RenderStepped:Connect(function(dt)
         end
     end
 
-    -- Extra Speed Points
     if State.UseExtraSpeed then
         local bonus = State.ExtraSpeed
         local aiming = char:GetAttribute("IsAiming") or false
