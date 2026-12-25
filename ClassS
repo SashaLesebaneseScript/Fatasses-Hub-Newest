@@ -41,11 +41,13 @@ end
 
 UI:Section(tab, "aim")
 UI:Toggle(tab, "aimlock", false, function(v) Config.ClassS.Aimlock = v end)
+UI:Hint(tab, "locks your camera on the experiment while aiming")
 UI:Toggle(tab, "auto aim", false, function(v) Config.ClassS.AutoAim = v end)
 UI:Toggle(tab, "auto un-aim (5s)", false, function(v) Config.ClassS.AutoUnAim = v end)
 
 UI:Section(tab, "shoot")
 UI:Toggle(tab, "auto shoot", false, function(v) Config.ClassS.AutoShoot = v end)
+UI:Hint(tab, "fires by itself when the experiment is visible")
 UI:Toggle(tab, "silent aim", false, function(v) Config.ClassS.Silent = v end)
 
 UI:Section(tab, "body part")
@@ -54,7 +56,7 @@ for _, name in ipairs(bodyParts) do
     local row = Hub.new("TextButton", {
         Size = UDim2.new(1, -14, 0, 28), BackgroundColor3 = Hub.Theme.Panel,
         BackgroundTransparency = 0.15, AutoButtonColor = false, Text = name,
-        TextColor3 = Hub.Theme.Text, Font = Enum.Font.GothamMedium, TextSize = 12, Parent = tab.Content,
+        TextColor3 = Hub.Theme.Text, Font = Enum.Font.GothamMedium, TextSize = 11.5, Parent = tab.Content,
     })
     Hub.new("UICorner", { CornerRadius = UDim.new(0, 9) }, row)
     Hub.new("UIStroke", { Color = Hub.Theme.Lav, Transparency = 0.65, Thickness = 1 }, row)
