@@ -1,278 +1,85 @@
-local FH = getgenv().FH
-if not FH or not FH.p1 then return end
-local RS, PL, LP, RST = FH.RS, FH.PL, FH.LP, FH.RST
+--[[
+    FATASSES HUB - CLASS A MODULE
+    Auto Heal (rango infinito), Auto Heal Self, No Cooldown,
+    Get a lot Of Money (20/s), Infinite Healing.
+]]
 
-local function dbg(...)
-    if getgenv().FH_DEBUG then
-        print("[FH ClassA]", ...)
+local Hub = _G.FH_Hub
+if not Hub then return end
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+local State = Hub.State.ClassA
+
+local HealingEvent = nil
+local function getHealingEvent()
+    if HealingEvent and HealingEvent.Parent then return HealingEvent end
+    local ab = ReplicatedStorage:FindFirstChild("HealingAbility")
+    if ab then
+        HealingEvent = ab:FindFirstChild("HealingEvent")
     end
+    return HealingEvent
 end
 
-FH.on.autoHeal = false
-FH.on.autoHealSelf = false
-FH.on.jackpot = false
-FH.healTarget = nil
+local lastMoneyTick = 0
+local lastHealTick = 0
+local lastSelfTick = 0
 
-local SELECT_RANGE = 22
-local SUSTAIN_RANGE = 20
-local HEAL_WATCHDOG_SECS = 25
-local COOLDOWN_SECS = 30
+RunService.Heartbeat:Connect(function()
+    local ev = getHealingEvent()
+    if not ev then return end
 
-local HealEv = nil
-local cooldownLockedUntil = 0
+    local now = tick()
 
-local function markCooldownStarted()
-    cooldownLockedUntil = tick() + COOLDOWN_SECS
-    dbg("GiveSpeedBoost fired -> cooldown started locally for", COOLDOWN_SECS, "s")
-end
-
-local function cooldownIsReady()
-    return tick() >= cooldownLockedUntil
-end
-
-task.spawn(function()
-    while not HealEv do
-        local folder = RST:FindFirstChild("HealingAbility") or RST:WaitForChild("HealingAbility", 10)
-        local ev = folder and (folder:FindFirstChild("HealingEvent") or folder:WaitForChild("HealingEvent", 10))
-        if ev then
-            HealEv = ev
-            dbg("HealingEvent found, ready to use")
-            HealEv.OnClientEvent:Connect(function(action, a, b)
-                if action == "CooldownUpdate" then
-                    if a == true then
-                        cooldownLockedUntil = 0
-                    else
-                        cooldownLockedUntil = tick() + math.max(tonumber(b) or 0, 1)
-                    end
-                    dbg("CooldownUpdate -> ready:", a == true, "left:", tonumber(b) or 0)
-                end
+    -- Get a lot Of Money: 20 veces por segundo
+    if State.MoneySpam and now - lastMoneyTick >= 0.05 then
+        lastMoneyTick = now
+        for _ = 1, 20 do
+            pcall(function()
+                ev:FireServer("HealTick", LocalPlayer)
+                ev:FireServer("GiveSpeedBoost")
             end)
-        else
-            warn("[FH Class A] Could not find ReplicatedStorage.HealingAbility.HealingEvent yet, retrying...")
-            task.wait(2)
         end
     end
-end)
 
-local function isExperimentPlayer(p)
-    local ex = p:FindFirstChild("Experiment")
-    if ex and ex:IsA("BoolValue") and ex.Value == true then return true end
-    local c = p.Character
-    local ex2 = c and c:FindFirstChild("Experiment")
-    if ex2 and ex2:IsA("BoolValue") and ex2.Value == true then return true end
-    return false
-end
-
-local function myHRP()
-    local c = LP.Character
-    return c and c:FindFirstChild("HumanoidRootPart")
-end
-
-local function dist(hrp)
-    local mh = myHRP()
-    if not mh or not hrp then return math.huge end
-    return (mh.Position - hrp.Position).Magnitude
-end
-
-local function fireGiveSpeedBoost()
-    local ok = pcall(function() HealEv:FireServer("GiveSpeedBoost") end)
-    markCooldownStarted()
-    return ok
-end
-
-local function pickTarget(selfOnly)
-    if selfOnly then
-        local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
-        if hum and hum.Health > 0 and hum.Health < hum.MaxHealth then
-            return LP
-        end
-        return nil
-    end
-    local best, bestDist = nil, math.huge
-    for _, p in ipairs(PL:GetPlayers()) do
-        if p ~= LP then
-            local c = p.Character
-            local hum = c and c:FindFirstChildOfClass("Humanoid")
-            local hrp = c and c:FindFirstChild("HumanoidRootPart")
-            if hum and hrp and hum.Health > 0 and hum.Health < hum.MaxHealth and not isExperimentPlayer(p) then
-                if dist(hrp) <= SELECT_RANGE then
-                    local d = dist(hrp)
-                    if d < bestDist then bestDist = d; best = p end
-                end
-            end
-        end
-    end
-    return best
-end
-
-local function getCooldownLabel()
-    local pg = LP:FindFirstChild("PlayerGui")
-    local gui = pg and pg:FindFirstChild("HealingGui")
-    local btn = gui and gui:FindFirstChild("HealingButton")
-    return btn and btn:FindFirstChild("CooldownText")
-end
-
-if FH.classACooldownConn then FH.classACooldownConn:Disconnect() end
-FH.classACooldownConn = RS.Heartbeat:Connect(function()
-    if cooldownLockedUntil <= tick() then return end
-    local label = getCooldownLabel()
-    if not label then return end
-    label.Text = tostring(math.max(0, math.ceil(cooldownLockedUntil - tick())))
-end)
-if FH.track then FH.track(FH.classACooldownConn) end
-
-local healStartedAt = nil
-
-local function runHeal(target)
-    if not HealEv or FH.healTarget then return end
-    FH.healTarget = target
-    healStartedAt = tick()
-    dbg("runHeal: starting on", target.Name)
-
-    task.spawn(function()
-        local session = target
-        local ok, err = pcall(function()
-            local progress = 0
-            local visualsSent = false
-
-            while FH.healTarget == session do
-                local char = target.Character
-                local hum = char and char:FindFirstChildOfClass("Humanoid")
-                local hrp = char and char:FindFirstChild("HumanoidRootPart")
-                if not (hum and hrp) or hum.Health <= 0 then
-                    dbg("runHeal: stopped, target has no valid character/health")
-                    break
-                end
-                if dist(hrp) > SUSTAIN_RANGE then
-                    dbg("runHeal: stopped, target left sustain range")
-                    break
-                end
-
-                if not visualsSent then
-                    local okv = pcall(function() HealEv:FireServer("StartVisuals", target) end)
-                    if not okv then dbg("runHeal: StartVisuals FireServer threw an error") end
-                    visualsSent = true
-                end
-
-                if hum.Health >= hum.MaxHealth then
-                    fireGiveSpeedBoost()
-                    dbg("runHeal: target reached full HP, GiveSpeedBoost sent")
-                    break
-                end
-
-                local okt = pcall(function() HealEv:FireServer("HealTick", target) end)
-                if not okt then dbg("runHeal: HealTick FireServer threw an error") end
-                progress = progress + 5
-
-                if progress >= 30 then
-                    fireGiveSpeedBoost()
-                    dbg("runHeal: completed the 30-point cycle, GiveSpeedBoost sent")
-                    break
-                end
-
-                task.wait(1)
-            end
-
-            if visualsSent then
-                pcall(function() HealEv:FireServer("StopVisuals") end)
+    -- Auto Heal Self / Infinite Healing
+    if (State.AutoHealSelf or State.InfiniteHealing) and now - lastSelfTick >= 0.2 then
+        lastSelfTick = now
+        pcall(function()
+            ev:FireServer("HealTick", LocalPlayer)
+            if State.InfiniteHealing then
+                ev:FireServer("GiveSpeedBoost")
             end
         end)
-
-        if not ok then
-            dbg("runHeal: internal error ->", tostring(err))
-        end
-        if FH.healTarget == session then
-            FH.healTarget = nil
-            healStartedAt = nil
-        end
-    end)
-end
-
-task.spawn(function()
-    while true do
-        task.wait(2)
-        if FH.healTarget and healStartedAt and (tick() - healStartedAt) > (HEAL_WATCHDOG_SECS + COOLDOWN_SECS) then
-            dbg("watchdog: heal lock held too long, force releasing")
-            FH.healTarget = nil
-            healStartedAt = nil
-        end
     end
-end)
 
-local lastNoTargetDbg = 0
-task.spawn(function()
-    while true do
-        task.wait(0.15)
-        if not HealEv then continue end
-        local wantsAuto = FH.on.autoHeal or FH.on.autoHealSelf
-        if not wantsAuto or FH.healTarget then continue end
-        if not cooldownIsReady() then continue end
-
-        local target = nil
-        if FH.on.autoHealSelf then target = pickTarget(true) end
-        if not target and FH.on.autoHeal then target = pickTarget(false) end
-        if target then
-            runHeal(target)
-        elseif tick() - lastNoTargetDbg > 3 then
-            lastNoTargetDbg = tick()
-            dbg("no injured valid target found right now")
-        end
-    end
-end)
-
-local function pickJackpotTarget()
-    local best, bestDist = nil, math.huge
-    for _, p in ipairs(PL:GetPlayers()) do
-        if p ~= LP then
-            local c = p.Character
-            local hum = c and c:FindFirstChildOfClass("Humanoid")
-            local hrp = c and c:FindFirstChild("HumanoidRootPart")
-            if hum and hrp and hum.Health > 0 and not isExperimentPlayer(p) then
-                if dist(hrp) <= SUSTAIN_RANGE then
-                    local d = dist(hrp)
-                    if d < bestDist then bestDist, best = d, p end
+    -- Auto Heal a todos en rango infinito
+    if State.AutoHeal and now - lastHealTick >= 0.2 then
+        lastHealTick = now
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local exp = plr:FindFirstChild("Experiment")
+                local isExp = exp and ((exp:IsA("BoolValue") and exp.Value) or true)
+                if not isExp and plr.Character then
+                    local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+                    if hum and hum.Health < hum.MaxHealth then
+                        pcall(function()
+                            ev:FireServer("StartVisuals", plr)
+                            ev:FireServer("HealTick", plr)
+                            ev:FireServer("GiveSpeedBoost")
+                        end)
+                    end
                 end
             end
         end
     end
-    if best then return best end
-    local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
-    if hum and hum.Health > 0 then return LP end
-    return nil
-end
 
-if FH.jackpotConn then FH.jackpotConn:Disconnect() end
-FH.jackpotConn = RS.Heartbeat:Connect(function()
-    if not FH.on.jackpot or not HealEv then return end
-    local target = pickJackpotTarget()
-    if not target then return end
-    pcall(function() HealEv:FireServer("HealTick", target) end)
-    pcall(function() HealEv:FireServer("GiveSpeedBoost") end)
-end)
-if FH.track then FH.track(FH.jackpotConn) end
-
-FH.est["I JUST HIT THE JACKPOOOOTTTTTT"] = false
-FH.est["Auto Heal Self"] = false
-FH.sashaForceSelfHeal = FH.sashaForceSelfHeal or false
-
-task.spawn(function()
-    while true do
-        task.wait(0.3)
-        if FH.sashaForceSelfHeal and not FH.on.autoHealSelf then
-            FH.on.autoHealSelf = true
-            FH.est["Auto Heal Self"] = true
-            if FH.pestana == "Class A" then pcall(FH.panel) end
-        end
+    -- No Cooldown
+    if State.NoCooldown and now - lastHealTick >= 0.1 then
+        pcall(function()
+            ev:FireServer("RequestCooldownCheck")
+        end)
     end
 end)
-
-local origPanel = FH.panel
-FH.panel = function()
-    origPanel()
-    if FH.pestana ~= "Class A" then return end
-    local opt = FH.crearOpcion
-    opt("Auto Heal", function(v) FH.on.autoHeal = v end)
-    opt("Auto Heal Self", function(v) FH.on.autoHealSelf = v or FH.sashaForceSelfHeal end)
-    opt("I JUST HIT THE JACKPOOOOTTTTTT", function(v) FH.on.jackpot = v end)
-end
-FH.p4 = true
