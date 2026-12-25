@@ -1,403 +1,149 @@
 --[[
-    FATASSES HUB - ESP MODULE
-    FullBright y NoFog inician en false.
+    FATASSES HUB • ESP
+    Role highlights (Experiment / Scientist / Class S / Class A / Lobby),
+    object highlights (Patients / Tubes / Panels) and task progress.
 ]]
 
-local Hub = _G.FH_Hub
-if not Hub then return end
+local Hub = getgenv().FatassesHub
+if not Hub then return warn("[FH] ESP: hub not found") end
 
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local Lighting = game:GetService("Lighting")
-local LocalPlayer = Players.LocalPlayer
-local State = Hub.State.ESP
-local Theme = Hub.Theme
+local S = Hub.Services
+local Players, RunService, new = S.Players, S.RunService, Hub.new
+local LP = Players.LocalPlayer
+local UI, Config = Hub.UI, Hub.Config
+local tab = UI:GetTab("ESP")
+if not tab then return end
 
-if State.FullBright == nil then State.FullBright = false end
-if State.NoFog == nil then State.NoFog = false end
+local folder = new("Folder", { Name = "FatassesESP", Parent = workspace })
+Hub.EspFolder = folder
+local data = {}
 
-local origLighting = {
-    Brightness = Lighting.Brightness,
-    ClockTime = Lighting.ClockTime,
-    GlobalShadows = Lighting.GlobalShadows,
-    Ambient = Lighting.Ambient,
-    OutdoorAmbient = Lighting.OutdoorAmbient,
-    FogEnd = Lighting.FogEnd,
-    FogStart = Lighting.FogStart,
-    FogColor = Lighting.FogColor
-}
-local lastFB, lastFog = false, false
+local function entry(inst)
+    local d = data[inst]
+    if d then return d end
+    d = {}
+    local hl = new("Highlight", {
+        Name = "FH_HL", DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+        FillTransparency = 0.65, OutlineTransparency = 0.1, Parent = folder,
+    })
+    hl.Adornee = inst
+    local bb = new("BillboardGui", {
+        Name = "FH_BB", AlwaysOnTop = true, Size = UDim2.fromOffset(180, 42),
+        StudsOffset = Vector3.new(0, 3.2, 0), MaxDistance = 1200, Adornee = inst, Parent = folder,
+    })
+    local nameL = new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, Text = "",
+        TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 12,
+        TextStrokeTransparency = 0.3, Parent = bb,
+    })
+    local hpL = new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 18), BackgroundTransparency = 1,
+        Text = "", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamMedium,
+        TextSize = 11, TextStrokeTransparency = 0.3, Parent = bb,
+    })
+    d.HL, d.BB, d.Name, d.HP = hl, bb, nameL, hpL
+    data[inst] = d
+    return d
+end
 
-local function updateLighting()
-    if State.FullBright ~= lastFB then
-        lastFB = State.FullBright
-        if State.FullBright then
-            Lighting.Brightness = 3
-            Lighting.ClockTime = 14
-            Lighting.GlobalShadows = false
-            Lighting.Ambient = Color3.fromRGB(255, 255, 255)
-            Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
-        else
-            Lighting.Brightness = origLighting.Brightness
-            Lighting.ClockTime = origLighting.ClockTime
-            Lighting.GlobalShadows = origLighting.GlobalShadows
-            Lighting.Ambient = origLighting.Ambient
-            Lighting.OutdoorAmbient = origLighting.OutdoorAmbient
-        end
+local function classify(player, exp, ch)
+    if not exp then return "Lobby" end
+    local near = false
+    local myRoot = ch:FindFirstChild("HumanoidRootPart")
+    local expRoot = exp.Character and exp.Character:FindFirstChild("HumanoidRootPart")
+    if myRoot and expRoot then
+        near = (myRoot.Position - expRoot.Position).Magnitude <= 450
     end
-    if State.NoFog ~= lastFog then
-        lastFog = State.NoFog
-        if State.NoFog then
-            Lighting.FogEnd = 1000000
-            Lighting.FogStart = 1000000
-            Lighting.FogColor = Color3.fromRGB(255, 255, 255)
-        else
-            Lighting.FogEnd = origLighting.FogEnd
-            Lighting.FogStart = origLighting.FogStart
-            Lighting.FogColor = origLighting.FogColor
-        end
-    end
+    if player == exp then return "Experiment" end
+    local gun = Hub.Helpers.hasName(ch, "gun")
+    local kit = Hub.Helpers.hasName(ch, "medkit")
+    if gun and near then return "ClassS" end
+    if kit or near then return "ClassA" end
+    return "Lobby"
 end
 
-local function getRoot(char)
-    return char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head"))
-end
+UI:Section(tab, "PLAYER ESP")
+UI:Toggle(tab, "ESP Players", true, function(v) Config.Esp.Enabled = v end)
+UI:Chips(tab, "ESP PLAYERS NAME", { "Experiment", "Lobby", "Scientist", "Class S", "Class A" },
+    function(role, on) Config.Esp.Names[role] = on end)
+UI:Chips(tab, "ESP PLAYERS HP", { "Experiment", "Lobby", "Scientist", "Class S", "Class A" },
+    function(role, on) Config.Esp.Hp[role] = on end)
 
-local function getHead(char)
-    return char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
-end
+UI:Section(tab, "ROLE COLORS")
+UI:ColorPicker(tab, "Experiment Color", Config.Esp.Colors.Experiment, function(c) Config.Esp.Colors.Experiment = c end)
+UI:ColorPicker(tab, "Scientist Color", Config.Esp.Colors.Scientist, function(c) Config.Esp.Colors.Scientist = c end)
+UI:ColorPicker(tab, "Class S Color", Config.Esp.Colors.ClassS, function(c) Config.Esp.Colors.ClassS = c end)
+UI:ColorPicker(tab, "Class A Color", Config.Esp.Colors.ClassA, function(c) Config.Esp.Colors.ClassA = c end)
+UI:ColorPicker(tab, "Lobby Color", Config.Esp.Colors.Lobby, function(c) Config.Esp.Colors.Lobby = c end)
 
-local function isExperimentPlayer(plr, char)
-    local exp = plr:FindFirstChild("Experiment") or (char and char:FindFirstChild("Experiment"))
-    if not exp then return false end
-    if exp:IsA("BoolValue") then return exp.Value end
-    if exp:IsA("StringValue") then return exp.Value ~= "" end
-    return true
-end
+UI:Section(tab, "OBJECT ESP")
+UI:Toggle(tab, "ESP Patients", false, function(v) Config.Esp.Patient = v end)
+UI:Toggle(tab, "ESP Tubes", false, function(v) Config.Esp.Tube = v end)
+UI:Toggle(tab, "ESP Panels", false, function(v) Config.Esp.Panel = v end)
+UI:Toggle(tab, "ESP Task Progress", false, function(v) Config.Esp.TaskProgress = v end)
+UI:ColorPicker(tab, "Tasks Color", Config.Esp.Colors.Task, function(c) Config.Esp.Colors.Task = c end)
 
-local function findExperiment()
-    for _, plr in ipairs(Players:GetPlayers()) do
-        local char = plr.Character
-        if isExperimentPlayer(plr, char) and char then
-            local root = getRoot(char)
-            if root then return plr, root.Position end
-        end
-    end
-    return nil, nil
-end
-
-local function hasToolOrPart(plr, char, keyword)
-    if char then
-        for _, d in ipairs(char:GetChildren()) do
-            if string.find(string.lower(d.Name), keyword, 1, true) then return true end
-        end
-        local rh = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
-        if rh then
-            for _, d in ipairs(rh:GetChildren()) do
-                if string.find(string.lower(d.Name), keyword, 1, true) then return true end
-            end
-        end
-    end
-    local bp = plr:FindFirstChildOfClass("Backpack")
-    if bp then
-        for _, d in ipairs(bp:GetChildren()) do
-            if string.find(string.lower(d.Name), keyword, 1, true) then return true end
-        end
-    end
-    return false
-end
-
-local playerHL = {}
-local playerBB = {}
-
-local function ensurePlayerHL(char)
-    local h = playerHL[char]
-    if h and h.Parent then return h end
-    h = Instance.new("Highlight")
-    h.Name = "FH_PlayerHL"
-    h.FillTransparency = 0.5
-    h.OutlineTransparency = 0
-    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    h.Enabled = false
-    h.Parent = char
-    playerHL[char] = h
-    return h
-end
-
-local function ensurePlayerBB(char)
-    local bb = playerBB[char]
-    if bb and bb.Parent then return bb end
-    local host = getHead(char)
-    if not host then return nil end
-
-    bb = Instance.new("BillboardGui")
-    bb.Name = "FH_PlayerBB"
-    bb.Size = UDim2.fromOffset(260, 54)
-    bb.StudsOffset = Vector3.new(0, 3.4, 0)
-    bb.AlwaysOnTop = true
-    bb.MaxDistance = 2000
-    bb.LightInfluence = 0
-    bb.Adornee = host
-    bb.Parent = host
-
-    local lbl = Instance.new("TextLabel")
-    lbl.Name = "Info"
-    lbl.Size = UDim2.fromScale(1, 1)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = ""
-    lbl.TextColor3 = Color3.new(1, 1, 1)
-    lbl.TextStrokeTransparency = 0
-    lbl.TextStrokeColor3 = Color3.new(0, 0, 0)
-    lbl.Font = Enum.Font.GothamBold
-    lbl.TextScaled = true
-    lbl.Parent = bb
-
-    playerBB[char] = bb
-    return bb
-end
-
-local objHL = {}
-local objBB = {}
-local objCache = {}
-local lastScan = 0
-
-local function ensureObjHL(model)
-    local h = objHL[model]
-    if h and h.Parent then return h end
-    h = Instance.new("Highlight")
-    h.Name = "FH_ObjHL"
-    h.FillTransparency = 0.55
-    h.OutlineTransparency = 0
-    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    h.Enabled = false
-    h.Parent = model
-    objHL[model] = h
-    return h
-end
-
-local function ensureObjBB(model)
-    local bb = objBB[model]
-    if bb and bb.Parent then return bb end
-    local host = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
-    if not host then return nil end
-
-    bb = Instance.new("BillboardGui")
-    bb.Name = "FH_ObjBB"
-    bb.Size = UDim2.fromOffset(180, 36)
-    bb.StudsOffset = Vector3.new(0, 2.6, 0)
-    bb.AlwaysOnTop = true
-    bb.MaxDistance = 2000
-    bb.LightInfluence = 0
-    bb.Adornee = host
-    bb.Parent = host
-
-    local lbl = Instance.new("TextLabel")
-    lbl.Name = "Info"
-    lbl.Size = UDim2.fromScale(1, 1)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = ""
-    lbl.TextColor3 = Theme.Cyan
-    lbl.TextStrokeTransparency = 0
-    lbl.TextStrokeColor3 = Color3.new(0, 0, 0)
-    lbl.Font = Enum.Font.GothamBold
-    lbl.TextScaled = true
-    lbl.Parent = bb
-
-    objBB[model] = bb
-    return bb
-end
-
-local function scanMap()
-    if not (State.Patients or State.Tubes or State.Panels or State.TasksProgress) then
-        objCache = {}
-        return
-    end
-
-    local list = {}
-    local ok = pcall(function()
-        for _, d in ipairs(workspace:GetDescendants()) do
-            if d:IsA("Model") and not Players:GetPlayerFromCharacter(d) then
-                local low = string.lower(d.Name)
-                if low:find("patient", 1, true) then
-                    table.insert(list, { Model = d, Kind = "Patient" })
-                elseif low:find("tube", 1, true) then
-                    table.insert(list, { Model = d, Kind = "Tube" })
-                elseif low:find("panel", 1, true) then
-                    table.insert(list, { Model = d, Kind = "Panel" })
+task.spawn(function()
+    local acc = 0
+    while folder.Parent do
+        acc = acc + RunService.Heartbeat:Wait()
+        if acc >= 0.2 then
+            acc = 0
+            local seen = {}
+            local exp = Hub.Helpers.getExperiment()
+            for _, p in ipairs(Players:GetPlayers()) do
+                local ch = p.Character
+                local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+                if p ~= LP and ch and hum and hum.Health > 0 then
+                    seen[ch] = true
+                    local role = classify(p, exp, ch)
+                    local col = Config.Esp.Colors[role] or Color3.new(1, 1, 1)
+                    local d = entry(ch)
+                    d.HL.FillColor = col
+                    d.HL.OutlineColor = col
+                    d.HL.Enabled = Config.Esp.Enabled
+                    d.Name.Text = p.DisplayName
+                    d.Name.TextColor3 = col
+                    d.Name.Visible = Config.Esp.Enabled and Config.Esp.Names[role] or false
+                    d.HP.Visible = Config.Esp.Enabled and Config.Esp.Hp[role] or false
+                    if d.HP.Visible then
+                        d.HP.Text = math.floor(hum.Health) .. " / " .. math.floor(hum.MaxHealth)
+                        d.HP.TextColor3 = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(255, 70, 70), 1 - hum.Health / hum.MaxHealth)
+                    end
+                    d.BB.Enabled = Config.Esp.Enabled
                 end
-
-                if State.TasksProgress then
-                    local bbg = d:FindFirstChildWhichIsA("BillboardGui", true)
-                    if bbg and not string.find(bbg.Name, "FH_", 1, true) then
-                        local tl = bbg:FindFirstChildWhichIsA("TextLabel", true)
-                        if tl then
-                            local txt = tl.Text
-                            local lowTxt = string.lower(txt)
-                            if txt:find("/") and not lowTxt:find("hp") and not lowTxt:find("health") then
-                                table.insert(list, { Model = d, Kind = "Task", Text = txt })
-                            end
+            end
+            for _, top in ipairs(workspace:GetChildren()) do
+                if string.match(top.Name, "^Task_%d+$") then
+                    for _, obj in ipairs(top:GetChildren()) do
+                        local kind = obj.Name
+                        if kind == "Patient" or kind == "Tube" or kind == "Panel" then
+                            seen[obj] = true
+                            local d = entry(obj)
+                            local toggle = Config.Esp[kind]
+                            d.HL.FillColor = Config.Esp.Colors.Task
+                            d.HL.OutlineColor = Config.Esp.Colors.Task
+                            d.HL.Enabled = Config.Esp.Enabled and toggle or false
+                            d.BB.Enabled = Config.Esp.Enabled and (toggle or Config.Esp.TaskProgress)
+                            d.Name.Text = kind
+                            d.Name.TextColor3 = Config.Esp.Colors.Task
+                            d.Name.Visible = Config.Esp.Enabled and toggle or false
+                            local bill = top:FindFirstChild("BillboardGui")
+                            local lbl = bill and bill:FindFirstChild("TextLabel", true)
+                            d.HP.Text = lbl and lbl.Text or ""
+                            d.HP.Visible = Config.Esp.Enabled and Config.Esp.TaskProgress or false
+                            d.HP.TextColor3 = Config.Esp.Colors.Task
                         end
                     end
                 end
             end
-        end
-    end)
-
-    if ok then
-        objCache = list
-    end
-end
-
-local lastLight = 0
-local lastPlayer = 0
-local lastObj = 0
-
-RunService.Heartbeat:Connect(function()
-    local now = tick()
-
-    if now - lastLight >= 0.5 then
-        lastLight = now
-        pcall(updateLighting)
-    end
-
-    if now - lastPlayer >= 0.12 then
-        lastPlayer = now
-        local expPlr, expPos = findExperiment()
-        local active = {}
-
-        for _, plr in ipairs(Players:GetPlayers()) do
-            local char = plr.Character
-            local hrp = char and char:FindFirstChild("HumanoidRootPart")
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-
-            if char and hrp and hum and hum.Health > 0 then
-                active[char] = true
-
-                local dist = expPos and (hrp.Position - expPos).Magnitude or 9999
-                local role
-                if isExperimentPlayer(plr, char) then
-                    role = "Experiment"
-                elseif not expPos or dist >= 450 then
-                    role = "Lobby"
-                elseif hasToolOrPart(plr, char, "medkit") then
-                    role = "ClassA"
-                elseif hasToolOrPart(plr, char, "gun") then
-                    role = "ClassS"
-                else
-                    role = "Scientist"
-                end
-
-                local show = false
-                local col = State.Colors[role] or Theme.LobbyGray
-                if role == "Experiment" then show = State.Experiment
-                elseif role == "Scientist" then show = State.Scientist
-                elseif role == "ClassS" then show = State.ClassS
-                elseif role == "ClassA" then show = State.ClassA
-                elseif role == "Lobby" then show = State.Lobby
-                end
-
-                local h = ensurePlayerHL(char)
-                if show then
-                    h.Enabled = true
-                    h.FillColor = col
-                    h.OutlineColor = col
-                    h.FillTransparency = 0.5
-                    h.OutlineTransparency = 0
-                else
-                    h.Enabled = false
-                end
-
-                local showName = State.Names[role]
-                local showHP = State.HPs[role]
-                local bb = ensurePlayerBB(char)
-                if bb then
-                    local lbl = bb:FindFirstChild("Info")
-                    if showName or showHP then
-                        bb.Enabled = true
-                        local txt = ""
-                        if showName then
-                            txt = plr.Name .. " [" .. role .. "]"
-                        end
-                        if showHP then
-                            txt = txt .. (txt ~= "" and "\n" or "") .. string.format("%d/%d HP", math.floor(hum.Health), math.floor(hum.MaxHealth))
-                        end
-                        if lbl.Text ~= txt then lbl.Text = txt end
-                        lbl.TextColor3 = show and col:Lerp(Color3.new(1, 1, 1), 0.55) or Color3.new(1, 1, 1)
-                    else
-                        bb.Enabled = false
-                    end
+            for inst, d in pairs(data) do
+                if not seen[inst] or not inst.Parent then
+                    d.HL:Destroy()
+                    d.BB:Destroy()
+                    data[inst] = nil
                 end
             end
-        end
-
-        for char, h in pairs(playerHL) do
-            if not active[char] and h and h.Parent then h.Enabled = false end
-        end
-        for char, bb in pairs(playerBB) do
-            if not active[char] and bb and bb.Parent then bb.Enabled = false end
-        end
-    end
-
-    if now - lastScan >= 4 then
-        lastScan = now
-        task.spawn(scanMap)
-    end
-
-    if now - lastObj >= 0.4 then
-        lastObj = now
-        local activeModels = {}
-
-        for _, item in ipairs(objCache) do
-            local m = item.Model
-            if m and m.Parent then
-                local kind = item.Kind
-                local show = false
-                local col = Theme.Cyan
-                local nameText = nil
-
-                if kind == "Patient" then
-                    show = State.Patients
-                    nameText = State.PatientsName and "Patient" or nil
-                elseif kind == "Tube" then
-                    show = State.Tubes
-                    nameText = State.TubesName and "Tube" or nil
-                elseif kind == "Panel" then
-                    show = State.Panels
-                    nameText = State.PanelsName and "Panel" or nil
-                elseif kind == "Task" then
-                    show = State.TasksProgress
-                    col = State.Colors.Tasks
-                    nameText = item.Text
-                end
-
-                if show then
-                    activeModels[m] = true
-                    local h = ensureObjHL(m)
-                    h.Enabled = true
-                    h.FillColor = col
-                    h.OutlineColor = col
-                    h.FillTransparency = 0.55
-
-                    local bb = ensureObjBB(m)
-                    if bb then
-                        if nameText then
-                            bb.Enabled = true
-                            local lbl = bb:FindFirstChild("Info")
-                            if lbl.Text ~= nameText then lbl.Text = nameText end
-                            lbl.TextColor3 = col:Lerp(Color3.new(1, 1, 1), 0.4)
-                        else
-                            bb.Enabled = false
-                        end
-                    end
-                end
-            end
-        end
-
-        for m, h in pairs(objHL) do
-            if not activeModels[m] and h and h.Parent then h.Enabled = false end
-        end
-        for m, bb in pairs(objBB) do
-            if not activeModels[m] and bb and bb.Parent then bb.Enabled = false end
         end
     end
 end)
