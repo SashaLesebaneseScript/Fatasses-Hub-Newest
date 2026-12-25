@@ -1,7 +1,6 @@
 --[[
     FATASSES HUB - LOADER (BETA VERSION)
-    Descarga los módulos ocultos, actualiza anillo circular FH + barra,
-    animaciones, partículas y sonidos.
+    Todo apagado por defecto.
 ]]
 
 local Players = game:GetService("Players")
@@ -85,17 +84,29 @@ local SubStatuses = {
     "Waking up Neru & Sayori..."
 }
 
+-- TODO APAGADO POR DEFECTO
 local HubState = {
     ESP = {
-        Experiment = true, Scientist = true, ClassS = true, ClassA = true, Lobby = true,
-        Patients = true, PatientsName = true, Tubes = true, TubesName = true,
-        Panels = true, PanelsName = true, TasksProgress = true,
+        FullBright = false,
+        NoFog = false,
+        Experiment = false,
+        Scientist = false,
+        ClassS = false,
+        ClassA = false,
+        Lobby = false,
+        Patients = false,
+        PatientsName = false,
+        Tubes = false,
+        TubesName = false,
+        Panels = false,
+        PanelsName = false,
+        TasksProgress = false,
         Colors = {
             Experiment = Theme.Wine, Scientist = Theme.MintDark, ClassS = Theme.Gold,
             ClassA = Theme.MintLight, Lobby = Theme.LobbyGray, Tasks = Theme.Cyan
         },
-        Names = { Experiment = true, Lobby = true, Scientist = true, ClassS = true, ClassA = true },
-        HPs = { Experiment = true, Lobby = true, Scientist = true, ClassS = true, ClassA = true }
+        Names = { Experiment = false, Lobby = false, Scientist = false, ClassS = false, ClassA = false },
+        HPs = { Experiment = false, Lobby = false, Scientist = false, ClassS = false, ClassA = false }
     },
     Movement = {
         InfStamina = false, UseMaxStamina = false, MaxStaminaValue = 225,
@@ -117,7 +128,7 @@ local HubState = {
     }
 }
 
--- Sonidos globales
+-- Sonidos
 local SoundGui = Instance.new("ScreenGui")
 SoundGui.Name = "FH_SoundGui"
 SoundGui.ResetOnSpawn = false
@@ -146,7 +157,7 @@ local function playSound(id, vol, speed)
     end)
 end
 
--- Utilidades UI con animaciones y sonidos
+-- Utilidades UI
 local UIUtils = {}
 
 function UIUtils.PlaySound(id, vol, speed)
@@ -428,7 +439,6 @@ function UIUtils.CreateColorWheel(parent, text, defaultColor, callback)
 
     btn.MouseButton1Click:Connect(function()
         UIUtils.PlaySound(SoundIDs.Pop, 0.3, 1.1)
-        -- Modal centrado para que no se corte en móvil ni ScrollingFrame
         local overlay = Instance.new("Frame")
         overlay.Size = UDim2.fromScale(1, 1)
         overlay.BackgroundColor3 = Color3.new(0, 0, 0)
@@ -499,7 +509,6 @@ function UIUtils.CreateColorWheel(parent, text, defaultColor, callback)
     return frame
 end
 
--- Toast notifications
 function UIUtils.Notify(msg, color)
     task.spawn(function()
         local sg = ParentGui:FindFirstChild("FH_MainGUI")
@@ -565,7 +574,6 @@ local function buildLoaderUI()
     bgGrad.Rotation = 45
     bgGrad.Parent = bg
 
-    -- Partículas flotantes de fondo
     local particles = {}
     for i = 1, 18 do
         local p = Instance.new("Frame")
@@ -600,13 +608,11 @@ local function buildLoaderUI()
     UIUtils.MakeCorner(card, 22)
     UIUtils.MakeStroke(card, Theme.Pink, 2, 0.1)
 
-    -- Animación de entrada del Card
     card.Size = UDim2.new(0.35, 0, 0.36, 0)
     TweenService:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
         Size = UDim2.new(0.46, 0, 0.48, 0)
     }):Play()
 
-    -- Logo FH con anillo de progreso circular (mitades recortadas)
     local logoHolder = Instance.new("Frame")
     logoHolder.AnchorPoint = Vector2.new(0.5, 0)
     logoHolder.Position = UDim2.new(0.5, 0, 0.07, 0)
@@ -620,7 +626,6 @@ local function buildLoaderUI()
     local fh = UIUtils.MakeLabel(logoHolder, "FH", UDim2.fromScale(1, 1), Theme.Pink, Enum.Font.GothamBlack, Enum.TextXAlignment.Center)
     fh.TextSize = 22
 
-    -- Mitad derecha del anillo (0% - 50%)
     local clipRight = Instance.new("Frame")
     clipRight.AnchorPoint = Vector2.new(0.5, 0.5)
     clipRight.Position = UDim2.fromScale(0.5, 0.5)
@@ -632,7 +637,7 @@ local function buildLoaderUI()
 
     local ringRight = Instance.new("Frame")
     ringRight.AnchorPoint = Vector2.new(0.5, 0.5)
-    ringRight.Position = UDim2.new(0, 17, 0.5, 0) -- centro del semicírculo derecho
+    ringRight.Position = UDim2.new(0, 17, 0.5, 0)
     ringRight.Size = UDim2.fromOffset(68, 68)
     ringRight.BackgroundTransparency = 1
     ringRight.Rotation = 0
@@ -645,7 +650,6 @@ local function buildLoaderUI()
     rrCorner.CornerRadius = UDim.new(1, 0)
     rrCorner.Parent = ringRight
 
-    -- Mitad izquierda del anillo (50% - 100%)
     local clipLeft = Instance.new("Frame")
     clipLeft.AnchorPoint = Vector2.new(0.5, 0.5)
     clipLeft.Position = UDim2.fromScale(0.5, 0.5)
@@ -755,7 +759,6 @@ local function buildLoaderUI()
 end
 
 local LoaderUI = buildLoaderUI()
-
 local currentProgress = 0
 
 local function setProgress(p, phrase, leftText)
@@ -765,7 +768,6 @@ local function setProgress(p, phrase, leftText)
     }):Play()
     LoaderUI.Pct.Text = math.floor(currentProgress) .. "%"
 
-    -- Anillo circular FH
     local frac = currentProgress / 100
     if frac <= 0.5 then
         LoaderUI.RingRight.Rotation = (frac / 0.5) * 180
@@ -786,18 +788,14 @@ local function setProgress(p, phrase, leftText)
     playSound(SoundIDs.Tick, 0.18, 0.9 + frac * 0.4)
 end
 
--- Animaciones continuas del Loader
 local loaderAlive = true
 task.spawn(function()
     while loaderAlive and LoaderUI.ScreenGui.Parent do
         RunService.RenderStepped:Wait()
         local t = tick()
-        -- Pulso de la perilla
         local pulse = 1 + math.sin(t * 7) * 0.12
         LoaderUI.Knob.Size = UDim2.fromOffset(22 * pulse, 22 * pulse)
-        -- Brillo del gradiente del título
         LoaderUI.TitleGrad.Offset = Vector2.new(math.sin(t * 1.8) * 0.25, 0)
-        -- Partículas flotantes
         for _, pt in ipairs(LoaderUI.Particles) do
             local y = (pt.Frame.Position.Y.Scale + pt.Speed) % 1
             local x = pt.BaseX + math.sin(t * 1.5 + pt.Phase) * 0.015
@@ -806,7 +804,6 @@ task.spawn(function()
     end
 end)
 
--- Descarga módulos
 local function downloadModule(entry)
     local name = entry.Name
     local holder = Instance.new("Folder")
@@ -875,7 +872,6 @@ task.spawn(function()
     setProgress(100, "Done. You're welcome.", "Neru is judging your executor. Just saying.")
     playSound(SoundIDs.Chime, 0.45, 1)
 
-    -- Mostrar MainGUI con animación
     if _G.FH_Hub.ShowMainGUI then
         pcall(_G.FH_Hub.ShowMainGUI)
     end
