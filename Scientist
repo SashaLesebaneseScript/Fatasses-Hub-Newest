@@ -13,7 +13,6 @@ local UI, Config, H = Hub.UI, Hub.Config, Hub.Helpers
 local tab = UI:GetTab("scientist")
 if not tab then return end
 
---============================ PATIENT ============================
 local function autoPatient()
     local gui = PlayerGui:FindFirstChild("TaskGuiMap1")
     if not gui or not gui.Enabled then return end
@@ -60,9 +59,9 @@ UI:Toggle(tab, "auto patient", false, function(v)
         end
     end)
 end)
+UI:Hint(tab, "moves the cursor and catches the dots for you")
 UI:Toggle(tab, "insta complete patient", false, function(v) Config.Scientist.InstaPatient = v end)
 
---============================= TUBES =============================
 local sides = { Straight = { 0, 2 }, Corner = { 1, 2 }, Endpoint = { 2 }, TPipe = { 1, 2, 3 } }
 local dx = { [0] = 0, [1] = 1, [2] = 0, [3] = -1 }
 local dy = { [0] = -1, [1] = 0, [2] = 1, [3] = 0 }
@@ -177,12 +176,13 @@ end
 
 UI:Section(tab, "tubes")
 UI:Toggle(tab, "auto tube", false, function(v) Config.Scientist.AutoTube = v end)
+UI:Hint(tab, "rotates the pipes and routes around broken ones")
 UI:Toggle(tab, "anti fake tubes", false, function(v) Config.Scientist.AntiFake = v end)
 UI:Toggle(tab, "insta complete tube", false, function(v) Config.Scientist.InstaTube = v end)
 
---============================= PANEL =============================
 UI:Section(tab, "panel")
 UI:Toggle(tab, "auto panel", false, function(v) Config.Scientist.AutoPanel = v end)
+UI:Hint(tab, "remembers the flashing order and repeats it")
 UI:Toggle(tab, "insta complete panel", false, function(v) Config.Scientist.InstaPanel = v end)
 
 UI:Section(tab, "global")
@@ -200,7 +200,6 @@ UI:Toggle(tab, "stop timer (last 4s)", false, function(v)
 end)
 UI:Toggle(tab, "insta complete all classes", false, function(v) Config.Scientist.InstaAll = v end)
 
---============================ DRIVERS ============================
 Hub.connect(RunService.RenderStepped, function()
     if Config.Scientist.AutoPatient then autoPatient() end
 end)
@@ -275,7 +274,6 @@ Hub.connect(RunService.Heartbeat, function()
     end
 end)
 
---======================= INSTA ON GUI OPEN =======================
 if Hub.Remotes.Task then
     Hub.connect(Hub.Remotes.Task.OnClientEvent, function(cmd, _, guiName)
         if cmd ~= "OpenGui" then return end
