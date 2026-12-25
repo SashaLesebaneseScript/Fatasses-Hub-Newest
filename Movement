@@ -1,268 +1,76 @@
 --[[
-    FATASSES HUB - MOVEMENT MODULE (CORREGIDO)
-    - Desactiva el SprintScript local que sobrescribía WalkSpeed y usaba variable local n1.
-    - Controla sprint, WalkSpeed (8/30/10 + bonus), barra de stamina y Stam/CanSprint.
-    - Inf Stamina, Set Max Stamina, Set Min Stamina, Extra Speed Points.
+    FATASSES HUB • Movement
+    Inf stamina, forced stamina values, extra speed points.
 ]]
 
-local Hub = _G.FH_Hub
-if not Hub then return end
+local Hub = getgenv().FatassesHub
+if not Hub then return warn("[FH] Movement: hub not found") end
 
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local LocalPlayer = Players.LocalPlayer
-local State = Hub.State.Movement
+local S = Hub.Services
+local UIS, RunService = S.UIS, S.RunService
+local LP = S.Players.LocalPlayer
+local UI, Config, H = Hub.UI, Hub.Config, Hub.Helpers
+local tab = UI:GetTab("Movement")
+if not tab then return end
 
-local char, hum, stamObj, canSprintObj
-local stamina = 225
-local origMaxStamina = 225
-local isSprinting = false
-local canSprint = true
-local sprintBtnHeld = false
-local sprintBtnRef = nil
-local fillFrameRef = nil
-local staminaTextRef = nil
-
--- Desactiva el SprintScript del juego para que no pise WalkSpeed ni la stamina
-local function disableGameSprint()
-    local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    local sgui = pg and pg:FindFirstChild("SprintGui")
-    if not sgui then return end
-    for _, d in ipairs(sgui:GetDescendants()) do
-        if d:IsA("LocalScript") or d:IsA("Script") then
-            pcall(function()
-                d.Disabled = true
-            end)
-        end
-    end
-    fillFrameRef = sgui:FindFirstChild("BarFrame") and sgui.BarFrame:FindFirstChild("FillFrame")
-    staminaTextRef = sgui:FindFirstChild("StaminaText")
-    sprintBtnRef = sgui:FindFirstChild("SprintButton")
-end
-
-local function hookSprintButton()
-    if sprintBtnRef then
-        sprintBtnRef.InputBegan:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-                sprintBtnHeld = true
-            end
-        end)
-        UserInputService.InputEnded:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-                sprintBtnHeld = false
-            end
-        end)
-    end
-end
-
-local function bindCharacter(c)
-    if not c then return end
-    char = c
-    hum = c:WaitForChild("Humanoid", 5)
-    stamObj = c:WaitForChild("Stam", 5)
-    canSprintObj = c:WaitForChild("CanSprint", 5)
-
-    if stamObj and typeof(stamObj) == "Instance" and stamObj:IsA("ValueBase") then
-        stamina = stamObj.Value
-        origMaxStamina = stamObj.Value
-    else
-        stamina = 225
-        origMaxStamina = 225
-    end
-
-    if canSprintObj and typeof(canSprintObj) == "Instance" and canSprintObj:IsA("ValueBase") then
-        canSprint = canSprintObj.Value
-    else
-        canSprint = true
-    end
-
-    disableGameSprint()
-    hookSprintButton()
-end
-
-LocalPlayer.CharacterAdded:Connect(bindCharacter)
-if LocalPlayer.Character then
-    bindCharacter(LocalPlayer.Character)
-end
-disableGameSprint()
-
--- Si SprintGui carga después o se re-crea
-task.spawn(function()
-    local pg = LocalPlayer:WaitForChild("PlayerGui")
-    pg.ChildAdded:Connect(function(child)
-        if child.Name == "SprintGui" then
-            task.wait(0.1)
-            disableGameSprint()
-            hookSprintButton()
-        end
-    end)
-end)
-
--- Teclas de sprint (Shift / L3 / botón móvil / ToggleSprint)
-local shiftKeys = {
-    [Enum.KeyCode.LeftShift] = true,
-    [Enum.KeyCode.RightShift] = true,
-    [Enum.KeyCode.ButtonL3] = true
+local sprintKeys = {
+    [Enum.KeyCode.LeftShift] = true, [Enum.KeyCode.RightShift] = true, [Enum.KeyCode.ButtonL3] = true,
 }
-local keysDown = {}
-local function updateSprintState()
-    local toggle = LocalPlayer:GetAttribute("ToggleSprint")
-    if toggle == nil then toggle = false end
+local held, toggleSprint = {}, false
 
-    local shiftHeld = false
-    for k, _ in pairs(keysDown) do
-        if shiftKeys[k] then
-            shiftHeld = true
-            break
-        end
-    end
-
-    if toggle then
-        -- modo toggle: alternar al presionar
-        -- (se maneja en InputBegan)
-    else
-        isSprinting = shiftHeld or sprintBtnHeld
-    end
+local function sprinting()
+    if next(held) then return true end
+    return toggleSprint
 end
 
-UserInputService.InputBegan:Connect(function(input, gp)
-    if gp then return end
-    if UserInputService:GetFocusedTextBox() then return end
+UI:Section(tab, "STAMINA")
+UI:Toggle(tab, "Inf Stamina", false, function(v) Config.Movement.InfStamina = v end)
+UI:Toggle(tab, "Set Max Stamina", false, function(v)
+    Config.Movement.MaxStam = v
+    if v then Config.Movement.MinStam = false end
+end)
+UI:TextBox(tab, "Max Stamina Value", 175, function(n) Config.Movement.MaxStamVal = n end)
+UI:Toggle(tab, "Set Min Stamina", false, function(v)
+    Config.Movement.MinStam = v
+    if v then Config.Movement.MaxStam = false end
+end)
+UI:TextBox(tab, "Min Stamina Value", 175, function(n) Config.Movement.MinStamVal = n end)
 
-    if shiftKeys[input.KeyCode] and not keysDown[input.KeyCode] then
-        keysDown[input.KeyCode] = true
-        local toggle = LocalPlayer:GetAttribute("ToggleSprint")
-        if toggle then
-            isSprinting = not isSprinting
-        else
-            updateSprintState()
-        end
+UI:Section(tab, "SPEED")
+UI:Toggle(tab, "Extra Speed Points", false, function(v) Config.Movement.ExtraSpeed = v end)
+UI:Slider(tab, "Speed Points", 1, 50, 1, "", function(v) Config.Movement.SpeedPoints = v end)
+
+Hub.connect(UIS.InputBegan, function(input)
+    if sprintKeys[input.KeyCode] then held[input.KeyCode] = true end
+    if input.KeyCode == Enum.KeyCode.LeftShift and LP:GetAttribute("ToggleSprint") then
+        toggleSprint = not toggleSprint
     end
 end)
-
-UserInputService.InputEnded:Connect(function(input)
-    if shiftKeys[input.KeyCode] and keysDown[input.KeyCode] then
-        keysDown[input.KeyCode] = nil
-        local toggle = LocalPlayer:GetAttribute("ToggleSprint")
-        if not toggle then
-            updateSprintState()
-        end
-    end
+Hub.connect(UIS.InputEnded, function(input)
+    if sprintKeys[input.KeyCode] then held[input.KeyCode] = nil end
 end)
 
-LocalPlayer:GetAttributeChangedSignal("ToggleSprint"):Connect(function()
-    local toggle = LocalPlayer:GetAttribute("ToggleSprint")
-    if not toggle and next(keysDown) == nil and not sprintBtnHeld then
-        isSprinting = false
-    end
-end)
-
--- Bucle principal en prioridad Last para que corra DESPUÉS del sprint del juego
-RunService:BindToRenderStep("FH_MovementControl", Enum.RenderPriority.Last.Value, function(dt)
-    if not char or not char.Parent then
-        if LocalPlayer.Character then bindCharacter(LocalPlayer.Character) end
-        return
-    end
+Hub.connect(RunService.RenderStepped, function()
+    local ch, hum = H.getCharacter()
     if not hum or hum.Health <= 0 then return end
+    local stam = ch:FindFirstChild("Stam")
+    local bonus = Config.Movement.ExtraSpeed and Config.Movement.SpeedPoints or 0
 
-    -- Determinar Max / Min Stamina
-    local maxStam = origMaxStamina
-    if State.UseMaxStamina and State.MaxStaminaValue and State.MaxStaminaValue > 0 then
-        maxStam = State.MaxStaminaValue
+    if stam then
+        if Config.Movement.InfStamina then
+            stam.Value = math.max(stam.Value, 9999)
+        elseif Config.Movement.MaxStam then
+            stam.Value = Config.Movement.MaxStamVal
+        elseif Config.Movement.MinStam then
+            stam.Value = Config.Movement.MinStamVal
+        end
     end
 
-    local minStam = 0
-    if State.UseMinStamina and State.MinStaminaValue and State.MinStaminaValue > 0 then
-        minStam = math.min(State.MinStaminaValue, maxStam)
-    end
-
-    local aiming = char:GetAttribute("IsAiming") or false
-    local moving = hum.MoveDirection.Magnitude > 0
-
-    -- Lógica de stamina y sprint
-    if State.InfStamina then
-        stamina = maxStam
-        canSprint = true
+    if ch:GetAttribute("IsAiming") then
+        hum.WalkSpeed = 8 + bonus
+    elseif sprinting() and hum.MoveDirection.Magnitude > 0 then
+        hum.WalkSpeed = 30 + bonus
     else
-        if State.UseMinStamina and stamina < minStam then
-            stamina = minStam
-        end
-
-        local toggle = LocalPlayer:GetAttribute("ToggleSprint")
-        local shiftHeld = false
-        for k, _ in pairs(keysDown) do
-            if shiftKeys[k] then
-                shiftHeld = true
-                break
-            end
-        end
-
-        local wantSprint = isSprinting or shiftHeld or sprintBtnHeld
-        local activelySprinting = wantSprint and moving and canSprint and stamina > 0 and not aiming
-
-        if activelySprinting then
-            stamina = math.max(minStam, stamina - 12 * dt)
-            if stamina <= 0 and minStam <= 0 then
-                canSprint = false
-                isSprinting = false
-            end
-        else
-            stamina = math.min(maxStam, stamina + 6 * dt)
-            if not canSprint and stamina >= math.max(20, minStam) then
-                canSprint = true
-            end
-        end
-
-        if stamina > maxStam then stamina = maxStam end
-        if stamina < minStam then stamina = minStam end
+        hum.WalkSpeed = 10 + bonus
     end
-
-    -- Sincronizar Stam / CanSprint del personaje
-    if stamObj and typeof(stamObj) == "Instance" and stamObj:IsA("ValueBase") then
-        pcall(function() stamObj.Value = stamina end)
-    elseif char.SetAttribute then
-        char:SetAttribute("Stam", stamina)
-    end
-
-    if canSprintObj and typeof(canSprintObj) == "Instance" and canSprintObj:IsA("ValueBase") then
-        pcall(function() canSprintObj.Value = canSprint end)
-    elseif char.SetAttribute then
-        char:SetAttribute("CanSprint", canSprint)
-    end
-
-    -- Sincronizar barra visual del juego
-    if fillFrameRef and fillFrameRef.Parent then
-        local ratio = maxStam > 0 and math.clamp(stamina / maxStam, 0, 1) or 0
-        fillFrameRef.Size = UDim2.new(ratio, 0, 1, 0)
-        fillFrameRef.BackgroundColor3 = canSprint and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(255, 50, 50)
-    end
-    if staminaTextRef and staminaTextRef.Parent then
-        staminaTextRef.Text = string.format("Stamina: %d / %d", math.floor(stamina), math.floor(maxStam))
-    end
-
-    -- Calcular WalkSpeed base + Extra Speed Points
-    local bonus = 0
-    if State.UseExtraSpeed and State.ExtraSpeed then
-        bonus = State.ExtraSpeed
-    end
-
-    local shiftHeldNow = false
-    for k, _ in pairs(keysDown) do
-        if shiftKeys[k] then
-            shiftHeldNow = true
-            break
-        end
-    end
-    local wantSprintNow = isSprinting or shiftHeldNow or sprintBtnHeld
-    local sprintingNow = wantSprintNow and moving and canSprint and stamina > 0 and not aiming
-
-    local baseSpeed = 10
-    if aiming then
-        baseSpeed = 8
-    elseif sprintingNow then
-        baseSpeed = 30
-    end
-
-    hum.WalkSpeed = baseSpeed + bonus
 end)
