@@ -1,135 +1,392 @@
-local TweenService = game:GetService("TweenService")
-local base = "https://raw.githubusercontent.com/SashaLesebaneseScript/Fatasses-Hub-Newest/main/"
-local files = {"MainGUI", "ESP", "Movement", "Scientist", "ClassA", "ClassS"}
+--[[
+    FATASSES HUB - LOADER (BETA VERSION)
+    Descarga los módulos desde GitHub manteniéndolos ocultos mientras carga.
+]]
 
-local MESSAGES = {
-MainGUI = {"Welcome! Getting your hub ready...", "Setting up your little corner...", "Making everything feel at home..."},
-ESP = {"Getting your surroundings ready...", "Waking up the radar...", "Making the highlights shine..."},
-Movement = {"Getting your movement options ready...", "Tuning your stamina controls...", "Making every step count..."},
-Scientist = {"Getting the lab ready...", "Organizing the research notes...", "Preparing your tools..."},
-ClassA = {"Preparing the medkits...", "Getting the healing tools ready...", "Making sure the team is covered..."},
-ClassS = {"Getting your aim tools ready...", "Calibrating the equipment...", "Making the shooting tools feel right..."},
-Experiment = {"Preparing the Experiment tools...", "Checking the equipment...", "Getting everything ready for the round..."},
-Halloween = {"Putting up the decorations...", "Getting the candy ready...", "Adding a little Halloween magic..."},
-Utilities = {"Tidying up your toolbox...", "Preparing your settings...", "Making everything run smoothly..."},
-AIScientist = {"Getting Sasha ready to help...", "Preparing the Scientist assistant...", "Warming up the autopilot..."},
-AIClassS = {"Helping Sasha get focused...", "Preparing the Class S assistant...", "Calibrating the aim tools..."},
-AIClassA = {"Preparing Sasha's healing kit...", "Getting the support tools ready...", "Making sure help is on the way..."},
-SashaChat = {"Waking Sasha up...", "Getting the chat ready...", "Saving a seat for you..."},
-Features = {"Putting the guide together...", "Organizing the feature list...", "Making everything easy to find..."}
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- URLs raw de tu repositorio
+local BASE = "https://raw.githubusercontent.com/SashaLesebaneseScript/Fatasses-Hub-Newest/refs/heads/main/"
+local ModuleURLs = {
+    { Name = "MainGUI",   URL = BASE .. "MainGUI" },
+    { Name = "ESP",       URL = BASE .. "ESP" },
+    { Name = "Movement",  URL = BASE .. "Movement" },
+    { Name = "Scientist", URL = BASE .. "Scientist" },
+    { Name = "ClassA",    URL = BASE .. "ClassA" },
+    { Name = "ClassS",    URL = BASE .. "ClassS" }
 }
 
-local function pickMessage(file)
-local list = MESSAGES[file]
-if list then
-return list[math.random(#list)]
+local function getSafeParent()
+    local ok, res = pcall(function()
+        return (gethui and gethui()) or CoreGui
+    end)
+    if ok and res then return res end
+    return LocalPlayer:WaitForChild("PlayerGui")
 end
-return "Getting " .. file .. " ready..."
+
+local ParentGui = getSafeParent()
+
+-- Tema
+local Theme = {
+    Bg = Color3.fromRGB(10, 8, 16),
+    Panel = Color3.fromRGB(16, 13, 24),
+    Panel2 = Color3.fromRGB(24, 19, 36),
+    Pink = Color3.fromRGB(255, 105, 180),
+    Purple = Color3.fromRGB(160, 90, 255),
+    Text = Color3.fromRGB(240, 235, 250),
+    SubText = Color3.fromRGB(165, 155, 185),
+    Green = Color3.fromRGB(80, 220, 140),
+    Red = Color3.fromRGB(255, 85, 95),
+    Cyan = Color3.fromRGB(0, 235, 255),
+    Gold = Color3.fromRGB(255, 210, 60),
+    MintDark = Color3.fromRGB(45, 130, 100),
+    MintLight = Color3.fromRGB(135, 245, 195),
+    Wine = Color3.fromRGB(130, 20, 50),
+    LobbyGray = Color3.fromRGB(145, 145, 155)
+}
+
+-- Frases de carga
+local ShortPhrases = {
+    "Sasha is adjusting her headphones... don't rush me.",
+    "Sipping coffee and loading your Hub. Multitasking.",
+    "Booting up. Not because you asked, just bored.",
+    "Neru is tapping her foot. Loading faster, I guess.",
+    "Sayori says be patient. I'm trying.",
+    "Wired headphones > Bluetooth. Loading anyway.",
+    "Loading modules... try not to break anything.",
+    "Making sure the pink actually works this time.",
+    "Waking up the buttons. They're grumpy.",
+    "Calibrating the orb. Yes, it's still cute.",
+    "Checking the filter. I already know you'll test it.",
+    "Wiring Sasha's brain... mostly sarcasm.",
+    "If this crashes, blame Roblox, not me.",
+    "Almost there. Don't make me wait... well, you are waiting on me.",
+    "Finalizing... like my coffee, this takes a second.",
+    "Done. You're welcome."
+}
+
+local LongTips = {
+    "Neru is judging your executor. Just saying.",
+    "Sayori made snacks for after the load. Focus.",
+    "Sipping Lebanese coffee while compiling. You're welcome.",
+    "If a wall gets in Sasha's way, that's a wall problem."
+}
+
+local SubStatuses = {
+    "Stretching the stamina bar...",
+    "Feeding the particles...",
+    "Polishing the pink neon...",
+    "Syncing task remotes...",
+    "Waking up Neru & Sayori..."
+}
+
+-- Estado global compartido
+local HubState = {
+    ESP = {
+        Experiment = true, Scientist = true, ClassS = true, ClassA = true, Lobby = true,
+        Patients = true, PatientsName = true, Tubes = true, TubesName = true,
+        Panels = true, PanelsName = true, TasksProgress = true,
+        Colors = {
+            Experiment = Theme.Wine, Scientist = Theme.MintDark, ClassS = Theme.Gold,
+            ClassA = Theme.MintLight, Lobby = Theme.LobbyGray, Tasks = Theme.Cyan
+        },
+        Names = { Experiment = true, Lobby = true, Scientist = true, ClassS = true, ClassA = true },
+        HPs = { Experiment = true, Lobby = true, Scientist = true, ClassS = true, ClassA = true }
+    },
+    Movement = {
+        InfStamina = false, UseMaxStamina = false, MaxStaminaValue = 225,
+        UseMinStamina = false, MinStaminaValue = 100,
+        UseExtraSpeed = false, ExtraSpeed = 10
+    },
+    Scientist = {
+        AutoPatient = false, InstaPatient = false, AutoTube = false, AntiFakeTubes = false,
+        InstaTube = false, AutoPanel = false, InstaPanel = false,
+        StopTimer = false, InstaAllClasses = false
+    },
+    ClassA = {
+        AutoHeal = false, AutoHealSelf = false, NoCooldown = false,
+        MoneySpam = false, InfiniteHealing = false
+    },
+    ClassS = {
+        Aimlock = false, AutoShoot = false, SilentAim = false,
+        BodyPart = "HumanoidRootPart", AutoAim = false, AutoUnAim = false
+    }
+}
+
+-- Utilidades UI (se mantienen igual)
+local UIUtils = {}
+function UIUtils.MakeCorner(parent, radius)
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, radius or 8); c.Parent = parent; return c
+end
+function UIUtils.MakeStroke(parent, color, thickness, transparency)
+    local s = Instance.new("UIStroke"); s.Color = color or Theme.Pink; s.Thickness = thickness or 1.5
+    s.Transparency = transparency or 0.2; s.Parent = parent; return s
+end
+function UIUtils.MakeLabel(parent, text, size, color, font, align)
+    local l = Instance.new("TextLabel"); l.Size = size; l.BackgroundTransparency = 1; l.Text = text
+    l.TextColor3 = color or Theme.Text; l.Font = font or Enum.Font.GothamMedium; l.TextSize = 13
+    l.TextXAlignment = align or Enum.TextXAlignment.Left; l.Parent = parent; return l
+end
+function UIUtils.CreateToggle(parent, text, default, callback)
+    local state = default or false
+    local frame = Instance.new("Frame"); frame.Size = UDim2.new(1, -10, 0, 34)
+    frame.BackgroundColor3 = Theme.Panel2; frame.BackgroundTransparency = 0.25; frame.BorderSizePixel = 0
+    frame.Parent = parent; UIUtils.MakeCorner(frame, 8)
+    UIUtils.MakeLabel(frame, text, UDim2.new(1, -60, 1, 0), Theme.Text).Position = UDim2.fromOffset(10, 0)
+    local sw = Instance.new("Frame"); sw.AnchorPoint = Vector2.new(1, 0.5); sw.Position = UDim2.new(1, -8, 0.5, 0)
+    sw.Size = UDim2.fromOffset(40, 20); sw.BackgroundColor3 = state and Theme.Pink or Color3.fromRGB(50, 45, 65)
+    sw.BorderSizePixel = 0; sw.Parent = frame; UIUtils.MakeCorner(sw, 10)
+    local dot = Instance.new("Frame"); dot.AnchorPoint = Vector2.new(0.5, 0.5)
+    dot.Position = UDim2.new(state and 0.72 or 0.28, 0, 0.5, 0); dot.Size = UDim2.fromOffset(14, 14)
+    dot.BackgroundColor3 = Color3.fromRGB(255, 255, 255); dot.BorderSizePixel = 0; dot.Parent = sw; UIUtils.MakeCorner(dot, 7)
+    local btn = Instance.new("TextButton"); btn.Size = UDim2.fromScale(1, 1); btn.BackgroundTransparency = 1; btn.Text = ""; btn.Parent = frame
+    btn.MouseButton1Click:Connect(function()
+        state = not state
+        TweenService:Create(sw, TweenInfo.new(0.15), { BackgroundColor3 = state and Theme.Pink or Color3.fromRGB(50, 45, 65) }):Play()
+        TweenService:Create(dot, TweenInfo.new(0.15), { Position = UDim2.new(state and 0.72 or 0.28, 0, 0.5, 0) }):Play()
+        if callback then callback(state) end
+    end)
+    return frame
+end
+function UIUtils.CreateButton(parent, text, color, callback)
+    local btn = Instance.new("TextButton"); btn.Size = UDim2.new(1, -10, 0, 34)
+    btn.BackgroundColor3 = color or Theme.Pink; btn.Text = text; btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.GothamBold; btn.TextSize = 13; btn.BorderSizePixel = 0; btn.Parent = parent; UIUtils.MakeCorner(btn, 8)
+    btn.MouseButton1Click:Connect(function() if callback then callback() end end)
+    return btn
+end
+function UIUtils.CreateTextBox(parent, placeholder, defaultText, callback)
+    local box = Instance.new("TextBox"); box.Size = UDim2.new(1, -10, 0, 34); box.BackgroundColor3 = Theme.Panel2
+    box.TextColor3 = Theme.Text; box.PlaceholderText = placeholder or ""; box.PlaceholderColor3 = Theme.SubText
+    box.Text = defaultText or ""; box.Font = Enum.Font.GothamMedium; box.TextSize = 13; box.ClearTextOnFocus = false
+    box.BorderSizePixel = 0; box.Parent = parent; UIUtils.MakeCorner(box, 8)
+    box.FocusLost:Connect(function() if callback then callback(box.Text) end end)
+    return box
+end
+function UIUtils.CreateSlider(parent, text, min, max, default, callback)
+    local frame = Instance.new("Frame"); frame.Size = UDim2.new(1, -10, 0, 50); frame.BackgroundColor3 = Theme.Panel2
+    frame.BackgroundTransparency = 0.25; frame.BorderSizePixel = 0; frame.Parent = parent; UIUtils.MakeCorner(frame, 8)
+    local val = default or min
+    local label = UIUtils.MakeLabel(frame, text .. ": " .. tostring(val), UDim2.new(0.8, 0, 0, 22), Theme.Text)
+    label.Position = UDim2.fromOffset(10, 4)
+    local track = Instance.new("Frame"); track.AnchorPoint = Vector2.new(0.5, 0.5); track.Position = UDim2.new(0.5, 0, 0.75, 0)
+    track.Size = UDim2.new(0.9, 0, 0, 7); track.BackgroundColor3 = Color3.fromRGB(45, 38, 60); track.BorderSizePixel = 0
+    track.Parent = frame; UIUtils.MakeCorner(track, 4)
+    local fill = Instance.new("Frame"); fill.Size = UDim2.fromScale((val - min) / math.max(1, (max - min)), 1)
+    fill.BackgroundColor3 = Theme.Pink; fill.BorderSizePixel = 0; fill.Parent = track; UIUtils.MakeCorner(fill, 4)
+    local knob = Instance.new("Frame"); knob.AnchorPoint = Vector2.new(0.5, 0.5)
+    knob.Position = UDim2.new((val - min) / math.max(1, (max - min)), 0, 0.5, 0)
+    knob.Size = UDim2.fromOffset(16, 16); knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.BorderSizePixel = 0; knob.Parent = track; UIUtils.MakeCorner(knob, 8); UIUtils.MakeStroke(knob, Theme.Pink, 2)
+    local dragging = false
+    local function updateFromX(x)
+        local rel = math.clamp((x - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
+        val = math.floor(min + rel * (max - min) + 0.5)
+        fill.Size = UDim2.fromScale(rel, 1); knob.Position = UDim2.new(rel, 0, 0.5, 0)
+        label.Text = text .. ": " .. tostring(val); if callback then callback(val) end
+    end
+    local btn = Instance.new("TextButton"); btn.Size = UDim2.fromScale(1, 1); btn.BackgroundTransparency = 1; btn.Text = ""; btn.Parent = frame
+    btn.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; updateFromX(i.Position.X)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            updateFromX(i.Position.X)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+    return frame
+end
+function UIUtils.CreateColorWheel(parent, text, defaultColor, callback)
+    local frame = Instance.new("Frame"); frame.Size = UDim2.new(1, -10, 0, 40); frame.BackgroundColor3 = Theme.Panel2
+    frame.BackgroundTransparency = 0.25; frame.BorderSizePixel = 0; frame.Parent = parent; UIUtils.MakeCorner(frame, 8)
+    UIUtils.MakeLabel(frame, text, UDim2.new(0.6, 0, 1, 0), Theme.Text).Position = UDim2.fromOffset(10, 0)
+    local current = defaultColor
+    local preview = Instance.new("Frame"); preview.AnchorPoint = Vector2.new(1, 0.5); preview.Position = UDim2.new(1, -10, 0.5, 0)
+    preview.Size = UDim2.fromOffset(46, 22); preview.BackgroundColor3 = current; preview.BorderSizePixel = 0
+    preview.Parent = frame; UIUtils.MakeCorner(preview, 6); UIUtils.MakeStroke(preview, Color3.fromRGB(255, 255, 255), 1, 0.3)
+    local btn = Instance.new("TextButton"); btn.Size = UDim2.fromScale(1, 1); btn.BackgroundTransparency = 1; btn.Text = ""; btn.Parent = frame
+    btn.MouseButton1Click:Connect(function()
+        local picker = Instance.new("Frame"); picker.Size = UDim2.fromOffset(195, 165)
+        picker.Position = UDim2.new(0, 0, 1, 4); picker.BackgroundColor3 = Theme.Panel; picker.BorderSizePixel = 0
+        picker.ZIndex = 30; picker.Parent = frame; UIUtils.MakeCorner(picker, 8); UIUtils.MakeStroke(picker, Theme.Pink, 1.5)
+        local r = UIUtils.CreateSlider(picker, "R", 0, 255, math.floor(current.R * 255), function(v)
+            current = Color3.fromRGB(v, math.floor(current.G * 255), math.floor(current.B * 255))
+            preview.BackgroundColor3 = current; if callback then callback(current) end
+        end); r.Position = UDim2.fromOffset(0, 4); r.Size = UDim2.new(1, -8, 0, 48)
+        local g = UIUtils.CreateSlider(picker, "G", 0, 255, math.floor(current.G * 255), function(v)
+            current = Color3.fromRGB(math.floor(current.R * 255), v, math.floor(current.B * 255))
+            preview.BackgroundColor3 = current; if callback then callback(current) end
+        end); g.Position = UDim2.fromOffset(0, 54); g.Size = UDim2.new(1, -8, 0, 48)
+        local b = UIUtils.CreateSlider(picker, "B", 0, 255, math.floor(current.B * 255), function(v)
+            current = Color3.fromRGB(math.floor(current.R * 255), math.floor(current.G * 255), v)
+            preview.BackgroundColor3 = current; if callback then callback(current) end
+        end); b.Position = UDim2.fromOffset(0, 104); b.Size = UDim2.new(1, -8, 0, 48)
+        local close = Instance.new("TextButton"); close.Size = UDim2.fromScale(1, 1); close.BackgroundTransparency = 1
+        close.Text = ""; close.Modal = true; close.Parent = picker
+        close.MouseButton1Click:Connect(function() picker:Destroy() end)
+    end)
+    return frame
+end
+
+_G.FH_Hub = {
+    Theme = Theme,
+    State = HubState,
+    Utils = UIUtils,
+    ParentGui = ParentGui,
+    LocalPlayer = LocalPlayer,
+    LoadedModules = {}
+}
+
+-- UI de carga
+local function buildLoaderUI()
+    local sg = Instance.new("ScreenGui")
+    sg.Name = "FH_Loader"; sg.ResetOnSpawn = false; sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    sg.IgnoreGuiInset = true; sg.DisplayOrder = 999; sg.Parent = ParentGui
+
+    local bg = Instance.new("Frame"); bg.Size = UDim2.fromScale(1, 1); bg.BackgroundColor3 = Color3.fromRGB(22, 16, 32)
+    bg.BackgroundTransparency = 0.2; bg.BorderSizePixel = 0; bg.Parent = sg
+    local bgGrad = Instance.new("UIGradient")
+    bgGrad.Color = ColorSequence.new(Color3.fromRGB(42, 22, 58), Color3.fromRGB(14, 11, 22)); bgGrad.Rotation = 45; bgGrad.Parent = bg
+
+    local card = Instance.new("Frame"); card.AnchorPoint = Vector2.new(0.5, 0.5); card.Position = UDim2.fromScale(0.5, 0.5)
+    card.Size = UDim2.new(0.46, 0, 0.48, 0); card.BackgroundColor3 = Theme.Bg; card.BorderSizePixel = 0; card.Parent = sg
+    local aspect = Instance.new("UIAspectRatioConstraint"); aspect.AspectRatio = 1.72; aspect.DominantAxis = Enum.DominantAxis.Width; aspect.Parent = card
+    UIUtils.MakeCorner(card, 22); UIUtils.MakeStroke(card, Theme.Pink, 2, 0.1)
+
+    local logo = Instance.new("Frame"); logo.AnchorPoint = Vector2.new(0.5, 0); logo.Position = UDim2.new(0.5, 0, 0.07, 0)
+    logo.Size = UDim2.fromOffset(68, 68); logo.BackgroundColor3 = Theme.Bg; logo.BorderSizePixel = 0; logo.Parent = card
+    UIUtils.MakeCorner(logo, 34); UIUtils.MakeStroke(logo, Theme.Pink, 2.5, 0)
+    local fh = UIUtils.MakeLabel(logo, "FH", UDim2.fromScale(1, 1), Theme.Pink, Enum.Font.GothamBlack, Enum.TextXAlignment.Center); fh.TextSize = 22
+
+    local title = UIUtils.MakeLabel(card, "FATASSES HUB", UDim2.fromScale(0.85, 0.13), Color3.fromRGB(210, 125, 255), Enum.Font.GothamBlack, Enum.TextXAlignment.Center)
+    title.AnchorPoint = Vector2.new(0.5, 0); title.Position = UDim2.new(0.5, 0, 0.35, 0); title.TextScaled = true
+    local tGrad = Instance.new("UIGradient"); tGrad.Color = ColorSequence.new(Color3.fromRGB(155, 110, 255), Color3.fromRGB(255, 110, 190)); tGrad.Parent = title
+
+    local beta = UIUtils.MakeLabel(card, "B E T A   V E R S I O N", UDim2.fromScale(0.6, 0.05), Theme.SubText, Enum.Font.GothamMedium, Enum.TextXAlignment.Center)
+    beta.AnchorPoint = Vector2.new(0.5, 0); beta.Position = UDim2.new(0.5, 0, 0.49, 0); beta.TextSize = 12
+
+    local phraseLbl = UIUtils.MakeLabel(card, ShortPhrases[1], UDim2.fromScale(0.88, 0.08), Theme.Text, Enum.Font.GothamBold, Enum.TextXAlignment.Center)
+    phraseLbl.AnchorPoint = Vector2.new(0.5, 0); phraseLbl.Position = UDim2.new(0.5, 0, 0.57, 0); phraseLbl.TextScaled = true
+
+    local barBg = Instance.new("Frame"); barBg.AnchorPoint = Vector2.new(0.5, 0.5); barBg.Position = UDim2.fromScale(0.5, 0.73)
+    barBg.Size = UDim2.fromScale(0.8, 0.045); barBg.BackgroundColor3 = Color3.fromRGB(22, 16, 30); barBg.BorderSizePixel = 0; barBg.Parent = card
+    UIUtils.MakeCorner(barBg, 10); UIUtils.MakeStroke(barBg, Color3.fromRGB(90, 40, 90), 1, 0.1)
+
+    local barFill = Instance.new("Frame"); barFill.Size = UDim2.fromScale(0.05, 1); barFill.BackgroundColor3 = Theme.Pink
+    barFill.BorderSizePixel = 0; barFill.Parent = barBg; UIUtils.MakeCorner(barFill, 10)
+
+    local knob = Instance.new("Frame"); knob.AnchorPoint = Vector2.new(0.5, 0.5); knob.Position = UDim2.new(1, 0, 0.5, 0)
+    knob.Size = UDim2.fromOffset(22, 22); knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255); knob.BorderSizePixel = 0; knob.ZIndex = 3
+    knob.Parent = barFill; UIUtils.MakeCorner(knob, 11); UIUtils.MakeStroke(knob, Theme.Pink, 2, 0)
+
+    local leftLbl = UIUtils.MakeLabel(card, SubStatuses[1], UDim2.fromScale(0.64, 0.07), Theme.SubText, Enum.Font.Gotham)
+    leftLbl.AnchorPoint = Vector2.new(0, 0.5); leftLbl.Position = UDim2.new(0.1, 0, 0.83, 0); leftLbl.TextSize = 12; leftLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+    local pctLbl = UIUtils.MakeLabel(card, "0%", UDim2.fromScale(0.14, 0.07), Theme.Pink, Enum.Font.GothamBold, Enum.TextXAlignment.Right)
+    pctLbl.AnchorPoint = Vector2.new(1, 0.5); pctLbl.Position = UDim2.new(0.9, 0, 0.83, 0)
+
+    local footer = Instance.new("Frame"); footer.AnchorPoint = Vector2.new(0.5, 1); footer.Position = UDim2.new(0.5, 0, 0.94, -10)
+    footer.Size = UDim2.fromScale(0.46, 0.055); footer.BackgroundColor3 = Color3.fromRGB(12, 10, 18); footer.BackgroundTransparency = 0.15
+    footer.BorderSizePixel = 0; footer.Parent = sg; UIUtils.MakeCorner(footer, 8)
+    UIUtils.MakeLabel(footer, "Fatasses Hub | YouTube: SashaABigLesebanese | Server: New York", UDim2.fromScale(1, 1), Theme.Text, Enum.Font.GothamMedium, Enum.TextXAlignment.Center).TextSize = 12
+
+    return { ScreenGui = sg, Fill = barFill, Knob = knob, Pct = pctLbl, Phrase = phraseLbl, Left = leftLbl }
+end
+
+local LoaderUI = buildLoaderUI()
+
+local function setProgress(p, phrase, leftText)
+    TweenService:Create(LoaderUI.Fill, TweenInfo.new(0.25), { Size = UDim2.fromScale(math.clamp(p / 100, 0.04, 1), 1) }):Play()
+    LoaderUI.Pct.Text = math.floor(p) .. "%"
+    if phrase then LoaderUI.Phrase.Text = phrase end
+    if leftText then LoaderUI.Left.Text = leftText end
+end
+
+-- Descarga cada módulo
+local function downloadModule(entry)
+    local name = entry.Name
+    local holder = Instance.new("Folder")
+    holder.Name = "FH_Mod_" .. name
+    holder.Parent = ParentGui
+
+    local ok, code = pcall(function()
+        return game:HttpGet(entry.URL)
+    end)
+
+    if not ok or not code or #code < 10 then
+        warn("[FH Loader] Falló la descarga de " .. name)
+        return false
+    end
+
+    local fn, err = loadstring(code, "FH_" .. name)
+    if not fn then
+        warn("[FH Loader] Error de sintaxis en " .. name .. ": " .. tostring(err))
+        return false
+    end
+
+    local success, runErr = pcall(fn)
+    if not success then
+        warn("[FH Loader] Error ejecutando " .. name .. ": " .. tostring(runErr))
+        return false
+    end
+
+    _G.FH_Hub.LoadedModules[name] = { Folder = holder, Active = true }
+    return true
 end
 
 task.spawn(function()
-local failed = {}
-local total = #files
-local stamp = tostring(math.floor(tick()))
+    local idxPhrase, idxTip, idxSub = 1, 1, 1
+    setProgress(5, ShortPhrases[1], LongTips[1])
 
-for i, file in ipairs(files) do
-local FH = getgenv().FH
+    task.spawn(function()
+        while LoaderUI.ScreenGui.Parent do
+            task.wait(1.1)
+            idxPhrase = (idxPhrase % #ShortPhrases) + 1
+            idxTip = (idxTip % #LongTips) + 1
+            idxSub = (idxSub % #SubStatuses) + 1
+            LoaderUI.Phrase.Text = ShortPhrases[idxPhrase]
+            LoaderUI.Left.Text = (math.random(1, 2) == 1) and LongTips[idxTip] or SubStatuses[idxSub]
+        end
+    end)
 
-if FH and FH.lsText then
-FH.lsText.Text = pickMessage(file)
-end
+    local total = #ModuleURLs
+    for i, entry in ipairs(ModuleURLs) do
+        local base = ((i - 1) / total) * 90
+        setProgress(base + 5, ShortPhrases[math.min(i + 2, #ShortPhrases)], "Downloading " .. entry.Name .. "...")
+        task.wait(0.18)
 
-local ok, code = pcall(function()
-return game:HttpGet(base .. file .. "?t=" .. stamp, true)
-end)
+        local ok = downloadModule(entry)
+        if not ok then
+            task.wait(0.2)
+            downloadModule(entry)
+        end
 
-if ok and type(code) == "string" and code ~= "" and not code:find("404: Not Found", 1, true) then
-local fn = loadstring(code)
+        setProgress((i / total) * 90, ShortPhrases[math.min(i + 4, #ShortPhrases)], "Feeding the particles...")
+        task.wait(0.22)
+    end
 
-if fn then
-local ok2 = pcall(fn)
-if not ok2 then
-failed[#failed + 1] = file
-end
-else
-failed[#failed + 1] = file
-end
-else
-failed[#failed + 1] = file
-end
+    setProgress(95, "Finalizing... like my coffee, this takes a second.", "Wiring Sasha's brain... mostly sarcasm.")
+    task.wait(0.4)
+    setProgress(100, "Done. You're welcome.", "Neru is judging your executor. Just saying.")
 
-FH = getgenv().FH
+    if _G.FH_Hub.ShowMainGUI then
+        pcall(_G.FH_Hub.ShowMainGUI)
+    end
 
-if FH and FH.lsFill then
-TweenService:Create(
-FH.lsFill,
-TweenInfo.new(0.15, Enum.EasingStyle.Linear),
-{Size = UDim2.new(i / total, 0, 1, 0)}
-):Play()
-end
-end
-
-getgenv().FH_LOAD_FAILED = failed
-
-local FH = getgenv().FH
-
-if FH then
-if FH.lsText then
-if #failed > 0 then
-FH.lsText.Text = "Almost ready! Some parts need attention."
-FH.lsText.TextColor3 = Color3.fromRGB(255, 100, 120)
-else
-FH.lsText.Text = "All ready! Welcome to Fatasses Hub."
-FH.lsText.TextColor3 = FH.C and FH.C.text or Color3.new(1, 1, 1)
-end
-end
-
-if FH.lsFill then
-TweenService:Create(
-FH.lsFill,
-TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-{Size = UDim2.new(1, 0, 1, 0)}
-):Play()
-end
-
-task.wait(#failed > 0 and 2.5 or 1.2)
-
-if FH.lsFrame then
-TweenService:Create(
-FH.lsFrame,
-TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In),
-{Size = UDim2.new(0, 0, 0, 0)}
-):Play()
-task.wait(0.3)
-end
-
-if FH.ls then
-FH.ls:Destroy()
-end
-
-if FH.sg then
-FH.sg.Enabled = true
-end
-
-if FH.fr then
-FH.fr.Size = UDim2.new(0, 0, 0, 0)
-FH.fr.Visible = true
-
-TweenService:Create(
-FH.fr,
-TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-{Size = UDim2.new(0, FH.BW, 0, FH.BH)}
-):Play()
-end
-
-if FH.panel then
-pcall(FH.panel)
-end
-
-if #failed > 0 and FH.notify then
-task.delay(1, function()
-FH.notify("Loader", "Some modules could not load: " .. table.concat(failed, ", "), "off")
-end)
-end
-end
+    task.wait(0.45)
+    LoaderUI.ScreenGui:Destroy()
 end)
