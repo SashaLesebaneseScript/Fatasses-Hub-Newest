@@ -1,206 +1,96 @@
 --[[
-    FATASSES HUB - CLASS S MODULE
-    - Silent Aim: NO dispara solo; intercepta tu disparo y lo redirige
-    - Aimlock, Auto Shoot, Auto Aim, Auto Un-Aim, Body Part
+    FATASSES HUB • Class S
+    Aimlock, auto aim, auto un-aim, auto shoot, silent aim, body part picker.
 ]]
 
-local Hub = _G.FH_Hub
-if not Hub then return end
+local Hub = getgenv().FatassesHub
+if not Hub then return warn("[FH] ClassS: hub not found") end
 
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
-local LocalPlayer = Players.LocalPlayer
-local Camera = workspace.CurrentCamera
-local State = Hub.State.ClassS
-local U = Hub.Utils
-local SoundIDs = Hub.SoundIDs
+local S = Hub.Services
+local RunService = S.RunService
+local LP = S.Players.LocalPlayer
+local UI, Config, H = Hub.UI, Hub.Config, Hub.Helpers
+local tab = UI:GetTab("Class S")
+if not tab then return end
 
-local GunEvent = ReplicatedStorage:WaitForChild("GunEvent", 10)
+local bodyParts = { "HumanoidRootPart", "Head", "Torso", "Right Leg", "Left Leg", "Random" }
+local lastSeen, lastShot = 0, 0
 
-local function clickAimButton()
-    local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    local gui = pg and pg:FindFirstChild("GunGui")
-    local aimBtn = gui and gui:FindFirstChild("AimButton")
-    if aimBtn and aimBtn:IsA("TextButton") then
-        if firesignal then
-            pcall(firesignal, aimBtn.MouseButton1Click)
-        else
-            local vim = game:GetService("VirtualInputManager")
-            if vim then
-                local cx = aimBtn.AbsolutePosition.X + aimBtn.AbsoluteSize.X / 2
-                local cy = aimBtn.AbsolutePosition.Y + aimBtn.AbsoluteSize.Y / 2
-                pcall(function()
-                    vim:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
-                    task.wait(0.03)
-                    vim:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
-                end)
-            end
-        end
-    end
+local function gunTarget()
+    local exp = H.getExperiment()
+    if not exp or not exp.Character then return nil, nil end
+    local partName = Config.ClassS.BodyPart
+    if partName == "Random" then partName = bodyParts[math.random(1, 5)] end
+    return exp, exp.Character:FindFirstChild(partName) or exp.Character:FindFirstChild("HumanoidRootPart")
 end
 
-local function findExperimentPlayer()
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer then
-            local exp = plr:FindFirstChild("Experiment")
-            if exp and (not exp:IsA("BoolValue") or exp.Value) then
-                return plr
-            end
-            local char = plr.Character
-            exp = char and char:FindFirstChild("Experiment")
-            if exp and (not exp:IsA("BoolValue") or exp.Value) then
-                return plr
-            end
-        end
-    end
-    return nil
-end
-
-local function getPartFromCharacter(char, partName)
-    if not char then return nil end
-    if partName == "Random" then
-        local opts = {"Head", "HumanoidRootPart", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg"}
-        local pick = opts[math.random(1, #opts)]
-        return char:FindFirstChild(pick) or char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
-    end
-    if partName == "Torso" then
-        return char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("HumanoidRootPart")
-    end
-    if partName == "Right Leg" then
-        return char:FindFirstChild("Right Leg") or char:FindFirstChild("RightUpperLeg") or char:FindFirstChild("HumanoidRootPart")
-    end
-    if partName == "Left Leg" then
-        return char:FindFirstChild("Left Leg") or char:FindFirstChild("LeftUpperLeg") or char:FindFirstChild("HumanoidRootPart")
-    end
-    return char:FindFirstChild(partName) or char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
-end
-
-local function getSilentTarget()
-    local expPlr = findExperimentPlayer()
-    if not expPlr or not expPlr.Character then return nil end
-    return getPartFromCharacter(expPlr.Character, State.BodyPart)
-end
-
--- Hook para redirigir disparo del usuario
-local silentHookInstalled = false
-local function installSilentAimHook()
-    if silentHookInstalled then return end
-    if not (hookmetamethod and getnamecallmethod) then return end
-    local ok = pcall(function()
-        local oldNamecall
-        oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-            local method = getnamecallmethod()
-            if self == GunEvent and method == "FireServer" and State.SilentAim then
-                local args = {...}
-                if args[1] == "Shoot" then
-                    local target = getSilentTarget()
-                    if target then
-                        args[2] = target.Position
-                        return oldNamecall(self, table.unpack(args))
-                    end
-                end
-            end
-            return oldNamecall(self, ...)
-        end)
-    end)
-    if ok then silentHookInstalled = true end
-end
-installSilentAimHook()
-
-local function isPartVisible(part)
+local function onScreen(part)
     if not part then return false end
-    local origin = Camera.CFrame.Position
-    local dir = part.Position - origin
-    local dist = dir.Magnitude
-    if dist < 1 then return true end
-    local rp = RaycastParams.new()
-    rp.FilterType = Enum.RaycastFilterType.Exclude
-    local char = LocalPlayer.Character
-    rp.FilterDescendantsInstances = char and {char, part.Parent} or {part.Parent}
-    local hit = workspace:Raycast(origin, dir.Unit * dist, rp)
-    return hit == nil or hit.Instance:IsDescendantOf(part.Parent)
+    local cam = workspace.CurrentCamera
+    local pos, visible = cam:WorldToViewportPoint(part.Position)
+    local vs = cam.ViewportSize
+    return visible and pos.Z > 0 and pos.X > 0 and pos.Y > 0 and pos.X < vs.X and pos.Y < vs.Y
 end
 
-local function stopAiming()
-    local char = LocalPlayer.Character
-    if char then char:SetAttribute("IsAiming", false) end
-    local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    local gui = pg and pg:FindFirstChild("GunGui")
-    local aimBtn = gui and gui:FindFirstChild("AimButton")
-    if aimBtn and aimBtn.Text == "Stop" then
-        clickAimButton()
-        U.PlaySound(SoundIDs.ToggleOff, 0.2, 1)
-    end
+local function fire(pos)
+    local gun = Hub.Remotes.Gun
+    if not gun or tick() - lastShot < 0.55 then return end
+    lastShot = tick()
+    gun:FireServer("Shoot", pos)
 end
 
-local outOfSightSince = nil
-local lastShotSound = 0
+UI:Section(tab, "AIM")
+UI:Toggle(tab, "Aimlock", false, function(v) Config.ClassS.Aimlock = v end)
+UI:Toggle(tab, "Auto Aim", false, function(v) Config.ClassS.AutoAim = v end)
+UI:Toggle(tab, "Auto Un-Aim (5s)", false, function(v) Config.ClassS.AutoUnAim = v end)
 
-RunService.RenderStepped:Connect(function(dt)
-    local char = LocalPlayer.Character
-    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-    if not char or not hrp then return end
+UI:Section(tab, "SHOOT")
+UI:Toggle(tab, "Auto Shoot", false, function(v) Config.ClassS.AutoShoot = v end)
+UI:Toggle(tab, "Silent Aim", false, function(v) Config.ClassS.Silent = v end)
 
-    local expPlr = findExperimentPlayer()
-    local expChar = expPlr and expPlr.Character
-    local targetPart = getPartFromCharacter(expChar, State.BodyPart)
-    if not targetPart then return end
-
-    local aiming = char:GetAttribute("IsAiming") == true
-    local visible = isPartVisible(targetPart)
-
-    if State.AutoUnAim and aiming then
-        if not visible then
-            outOfSightSince = outOfSightSince or tick()
-            if tick() - outOfSightSince >= 5 then
-                stopAiming()
-                outOfSightSince = nil
-            end
-        else
-            outOfSightSince = nil
+UI:Section(tab, "BODY PART")
+local rows = {}
+for _, name in ipairs(bodyParts) do
+    local row = Hub.new("TextButton", {
+        Size = UDim2.new(1, -14, 0, 26), BackgroundColor3 = Hub.Theme.Panel,
+        BackgroundTransparency = 0.25, AutoButtonColor = false, Text = name,
+        TextColor3 = Hub.Theme.Text, Font = Enum.Font.GothamMedium, TextSize = 12, Parent = tab.Content,
+    })
+    Hub.new("UICorner", { CornerRadius = UDim.new(0, 6) }, row)
+    row.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            Config.ClassS.BodyPart = name
+            for _, r in ipairs(rows) do r.BackgroundColor3 = Hub.Theme.Panel end
+            row.BackgroundColor3 = Color3.fromRGB(58, 28, 52)
         end
-    else
-        outOfSightSince = nil
+    end)
+    table.insert(rows, row)
+end
+
+Hub.connect(RunService.RenderStepped, function()
+    local ch = LP.Character
+    local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then return end
+    local aiming = ch:GetAttribute("IsAiming")
+
+    local _, part = gunTarget()
+    local visible = onScreen(part)
+    if visible then lastSeen = tick() end
+
+    if Config.ClassS.Aimlock and aiming and part then
+        workspace.CurrentCamera.CFrame = CFrame.lookAt(workspace.CurrentCamera.CFrame.Position, part.Position)
+    end
+    if Config.ClassS.AutoAim and visible and not aiming and tick() - lastShot > 1.2 then
+        H.pressKey(Enum.KeyCode.F)
+    end
+    if Config.ClassS.AutoUnAim and aiming and tick() - lastSeen > 5 then
+        H.pressKey(Enum.KeyCode.F)
     end
 
-    if State.AutoAim and not aiming and visible then
-        local pg = LocalPlayer:FindFirstChild("PlayerGui")
-        local gui = pg and pg:FindFirstChild("GunGui")
-        local aimBtn = gui and gui:FindFirstChild("AimButton")
-        local cd = aimBtn and aimBtn:FindFirstChild("CooldownText")
-        if aimBtn and cd and cd.Text == "Active" then
-            clickAimButton()
-            U.PlaySound(SoundIDs.ToggleOn, 0.2, 1.1)
-            aiming = true
-        end
-    end
-
-    if State.Aimlock and aiming then
-        local trem = Vector3.new(math.noise(tick() * 12, 0) * 0.04, math.noise(tick() * 12, 5) * 0.03, 0)
-        local goalPos = targetPart.Position + trem
-        local camPos = Camera.CFrame.Position
-        local currentLook = Camera.CFrame.LookVector
-        local wantLook = (goalPos - camPos).Unit
-        local smoothLook = currentLook:Lerp(wantLook, math.clamp(dt * 18, 0.2, 0.85))
-        Camera.CFrame = CFrame.lookAt(camPos, camPos + smoothLook)
-        hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(goalPos.X, hrp.Position.Y, goalPos.Z))
-    end
-
-    if State.AutoShoot and aiming and visible then
-        local pg = LocalPlayer:FindFirstChild("PlayerGui")
-        local gui = pg and pg:FindFirstChild("GunGui")
-        local aimBtn = gui and gui:FindFirstChild("AimButton")
-        local cd = aimBtn and aimBtn:FindFirstChild("CooldownText")
-        if cd and cd.Text == "Active" and GunEvent then
-            pcall(function()
-                GunEvent:FireServer("Shoot", targetPart.Position)
-            end)
-            if tick() - lastShotSound > 0.45 then
-                lastShotSound = tick()
-                U.PlaySound(SoundIDs.Click, 0.22, 0.7)
-            end
-        end
+    if Config.ClassS.Silent and part and (aiming or Config.ClassS.AutoAim) then
+        fire(part.Position)
+    elseif Config.ClassS.AutoShoot and visible and part then
+        fire(part.Position)
     end
 end)
