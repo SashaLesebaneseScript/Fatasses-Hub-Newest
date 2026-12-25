@@ -1,7 +1,5 @@
 --[[
     FATASSES HUB - CLASS A MODULE
-    Auto Heal (rango infinito), Auto Heal Self, No Cooldown,
-    Get a lot Of Money (20/s), Infinite Healing.
 ]]
 
 local Hub = _G.FH_Hub
@@ -12,6 +10,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
 local State = Hub.State.ClassA
+local U = Hub.Utils
+local SoundIDs = Hub.SoundIDs
 
 local HealingEvent = nil
 local function getHealingEvent()
@@ -26,14 +26,13 @@ end
 local lastMoneyTick = 0
 local lastHealTick = 0
 local lastSelfTick = 0
+local lastPulseSound = 0
 
 RunService.Heartbeat:Connect(function()
     local ev = getHealingEvent()
     if not ev then return end
-
     local now = tick()
 
-    -- Get a lot Of Money: 20 veces por segundo
     if State.MoneySpam and now - lastMoneyTick >= 0.05 then
         lastMoneyTick = now
         for _ = 1, 20 do
@@ -44,7 +43,6 @@ RunService.Heartbeat:Connect(function()
         end
     end
 
-    -- Auto Heal Self / Infinite Healing
     if (State.AutoHealSelf or State.InfiniteHealing) and now - lastSelfTick >= 0.2 then
         lastSelfTick = now
         pcall(function()
@@ -53,15 +51,18 @@ RunService.Heartbeat:Connect(function()
                 ev:FireServer("GiveSpeedBoost")
             end
         end)
+        if now - lastPulseSound > 1.2 then
+            lastPulseSound = now
+            U.PlaySound(SoundIDs.Tick, 0.12, 1.3)
+        end
     end
 
-    -- Auto Heal a todos en rango infinito
     if State.AutoHeal and now - lastHealTick >= 0.2 then
         lastHealTick = now
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr ~= LocalPlayer then
                 local exp = plr:FindFirstChild("Experiment")
-                local isExp = exp and ((exp:IsA("BoolValue") and exp.Value) or true)
+                local isExp = exp ~= nil
                 if not isExp and plr.Character then
                     local hum = plr.Character:FindFirstChildOfClass("Humanoid")
                     if hum and hum.Health < hum.MaxHealth then
@@ -76,7 +77,6 @@ RunService.Heartbeat:Connect(function()
         end
     end
 
-    -- No Cooldown
     if State.NoCooldown and now - lastHealTick >= 0.1 then
         pcall(function()
             ev:FireServer("RequestCooldownCheck")
