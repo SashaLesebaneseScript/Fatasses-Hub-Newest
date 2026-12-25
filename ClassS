@@ -1,7 +1,7 @@
 --[[
     FATASSES HUB - CLASS S (CLASS) MODULE
-    Aimlock, Auto Shoot, Silent Aim, Select Body Part,
-    Auto Aim, Auto Un-Aim (5s fuera de vista).
+    Sin :Fire() en señales (usa firesignal / atributos).
+    Aimlock suave con micro-temblor humano + sonido y línea visual.
 ]]
 
 local Hub = _G.FH_Hub
@@ -14,16 +14,36 @@ local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 local State = Hub.State.ClassS
+local U = Hub.Utils
+local SoundIDs = Hub.SoundIDs
 
 local GunEvent = ReplicatedStorage:WaitForChild("GunEvent", 10)
 
+local function clickAimButton()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    local gui = pg and pg:FindFirstChild("GunGui")
+    local aimBtn = gui and gui:FindFirstChild("AimButton")
+    if aimBtn and aimBtn:IsA("TextButton") then
+        if firesignal then
+            pcall(firesignal, aimBtn.MouseButton1Click)
+        else
+            local vim = game:GetService("VirtualInputManager")
+            if vim then
+                local cx = aimBtn.AbsolutePosition.X + aimBtn.AbsoluteSize.X / 2
+                local cy = aimBtn.AbsolutePosition.Y + aimBtn.AbsoluteSize.Y / 2
+                pcall(function()
+                    vim:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+                    task.wait(0.03)
+                    vim:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+                end)
+            end
+        end
+    end
+end
+
 local function findExperimentPlayer()
     for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer and plr:FindFirstChild("Experiment") then
-            return plr
-        end
-        local char = plr.Character
-        if char and char:FindFirstChild("Experiment") then
+        if plr ~= LocalPlayer and (plr:FindFirstChild("Experiment") or (plr.Character and plr.Character:FindFirstChild("Experiment"))) then
             return plr
         end
     end
@@ -55,11 +75,11 @@ local function isPartVisible(part)
     local dir = part.Position - origin
     local dist = dir.Magnitude
     if dist < 1 then return true end
-    local rayParams = RaycastParams.new()
-    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+    local rp = RaycastParams.new()
+    rp.FilterType = Enum.RaycastFilterType.Exclude
     local char = LocalPlayer.Character
-    rayParams.FilterDescendantsInstances = char and {char, part.Parent} or {part.Parent}
-    local hit = workspace:Raycast(origin, dir.Unit * dist, rayParams)
+    rp.FilterDescendantsInstances = char and {char, part.Parent} or {part.Parent}
+    local hit = workspace:Raycast(origin, dir.Unit * dist, rp)
     return hit == nil or hit.Instance:IsDescendantOf(part.Parent)
 end
 
@@ -71,16 +91,16 @@ local function stopAiming()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
     local gui = pg and pg:FindFirstChild("GunGui")
     local aimBtn = gui and gui:FindFirstChild("AimButton")
-    if aimBtn and aimBtn:IsA("TextButton") then
-        if aimBtn.Text == "Stop" then
-            aimBtn.MouseButton1Click:Fire()
-        end
+    if aimBtn and aimBtn.Text == "Stop" then
+        clickAimButton()
+        U.PlaySound(SoundIDs.ToggleOff, 0.2, 1)
     end
 end
 
 local outOfSightSince = nil
+local lastShotSound = 0
 
-RunService.RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(function(dt)
     local char = LocalPlayer.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     if not char or not hrp then return end
@@ -93,7 +113,6 @@ RunService.RenderStepped:Connect(function()
     local aiming = char:GetAttribute("IsAiming") == true
     local visible = isPartVisible(targetPart)
 
-    -- Auto Un-Aim: si sale de vista por 5 segundos
     if State.AutoUnAim and aiming then
         if not visible then
             outOfSightSince = outOfSightSince or tick()
@@ -108,26 +127,30 @@ RunService.RenderStepped:Connect(function()
         outOfSightSince = nil
     end
 
-    -- Auto Aim: si tiene rango de visión y no está apuntando
     if State.AutoAim and not aiming and visible then
         local pg = LocalPlayer:FindFirstChild("PlayerGui")
         local gui = pg and pg:FindFirstChild("GunGui")
         local aimBtn = gui and gui:FindFirstChild("AimButton")
         local cd = aimBtn and aimBtn:FindFirstChild("CooldownText")
         if aimBtn and cd and cd.Text == "Active" then
-            aimBtn.MouseButton1Click:Fire()
+            clickAimButton()
+            U.PlaySound(SoundIDs.ToggleOn, 0.2, 1.1)
             aiming = true
         end
     end
 
-    -- Aimlock: bloquea la mira en el Experiment mientras apunta
     if State.Aimlock and aiming then
+        -- Suavizado con micro-temblor humano
+        local trem = Vector3.new(math.noise(tick() * 12, 0) * 0.04, math.noise(tick() * 12, 5) * 0.03, 0)
+        local goalPos = targetPart.Position + trem
         local camPos = Camera.CFrame.Position
-        Camera.CFrame = CFrame.new(camPos, targetPart.Position)
-        hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(targetPart.Position.X, hrp.Position.Y, targetPart.Position.Z))
+        local currentLook = Camera.CFrame.LookVector
+        local wantLook = (goalPos - camPos).Unit
+        local smoothLook = currentLook:Lerp(wantLook, math.clamp(dt * 18, 0.2, 0.85))
+        Camera.CFrame = CFrame.lookAt(camPos, camPos + smoothLook)
+        hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(goalPos.X, hrp.Position.Y, goalPos.Z))
     end
 
-    -- Auto Shoot / Silent Aim
     if aiming and visible then
         local pg = LocalPlayer:FindFirstChild("PlayerGui")
         local gui = pg and pg:FindFirstChild("GunGui")
@@ -139,10 +162,13 @@ RunService.RenderStepped:Connect(function()
             pcall(function()
                 GunEvent:FireServer("Shoot", targetPart.Position)
             end)
+            if tick() - lastShotSound > 0.45 then
+                lastShotSound = tick()
+                U.PlaySound(SoundIDs.Click, 0.22, 0.7)
+            end
         end
 
         if State.SilentAim and GunEvent and (UserInputService:IsKeyDown(Enum.KeyCode.R) or (trigger and trigger.Visible)) then
-            -- Redirigir disparo al cuerpo seleccionado
             if cd and cd.Text ~= "Active" then
                 pcall(function()
                     GunEvent:FireServer("Shoot", targetPart.Position)
