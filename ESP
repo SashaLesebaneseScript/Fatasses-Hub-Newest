@@ -63,9 +63,10 @@ end
 
 UI:Section(tab, "player esp")
 UI:Toggle(tab, "esp players", true, function(v) Config.Esp.Enabled = v end)
-UI:Chips(tab, "esp players name", { "Experiment", "Lobby", "Scientist", "Class S", "Class A" },
+UI:Hint(tab, "colored box around every player, even through walls")
+UI:Chips(tab, "names for", { "Experiment", "Lobby", "Scientist", "Class S", "Class A" },
     function(role, on) Config.Esp.Names[role] = on end)
-UI:Chips(tab, "esp players hp", { "Experiment", "Lobby", "Scientist", "Class S", "Class A" },
+UI:Chips(tab, "hp for", { "Experiment", "Lobby", "Scientist", "Class S", "Class A" },
     function(role, on) Config.Esp.Hp[role] = on end)
 
 UI:Section(tab, "role colors")
