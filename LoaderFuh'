@@ -1,6 +1,7 @@
 --[[
     FATASSES HUB - LOADER (BETA VERSION)
-    Descarga los módulos desde GitHub manteniéndolos ocultos mientras carga.
+    Descarga los módulos ocultos, actualiza anillo circular FH + barra,
+    animaciones, partículas y sonidos.
 ]]
 
 local Players = game:GetService("Players")
@@ -12,7 +13,6 @@ local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
 
--- URLs raw de tu repositorio
 local BASE = "https://raw.githubusercontent.com/SashaLesebaneseScript/Fatasses-Hub-Newest/refs/heads/main/"
 local ModuleURLs = {
     { Name = "MainGUI",   URL = BASE .. "MainGUI" },
@@ -33,7 +33,6 @@ end
 
 local ParentGui = getSafeParent()
 
--- Tema
 local Theme = {
     Bg = Color3.fromRGB(10, 8, 16),
     Panel = Color3.fromRGB(16, 13, 24),
@@ -52,7 +51,6 @@ local Theme = {
     LobbyGray = Color3.fromRGB(145, 145, 155)
 }
 
--- Frases de carga
 local ShortPhrases = {
     "Sasha is adjusting her headphones... don't rush me.",
     "Sipping coffee and loading your Hub. Multitasking.",
@@ -87,7 +85,6 @@ local SubStatuses = {
     "Waking up Neru & Sayori..."
 }
 
--- Estado global compartido
 local HubState = {
     ESP = {
         Experiment = true, Scientist = true, ClassS = true, ClassA = true, Lobby = true,
@@ -108,7 +105,7 @@ local HubState = {
     Scientist = {
         AutoPatient = false, InstaPatient = false, AutoTube = false, AntiFakeTubes = false,
         InstaTube = false, AutoPanel = false, InstaPanel = false,
-        StopTimer = false, InstaAllClasses = false
+        StopTimer = false, InstaAllClasses = false, EndRoundTrigger = false
     },
     ClassA = {
         AutoHeal = false, AutoHealSelf = false, NoCooldown = false,
@@ -120,82 +117,269 @@ local HubState = {
     }
 }
 
--- Utilidades UI (se mantienen igual)
+-- Sonidos globales
+local SoundGui = Instance.new("ScreenGui")
+SoundGui.Name = "FH_SoundGui"
+SoundGui.ResetOnSpawn = false
+SoundGui.Parent = ParentGui
+
+local SoundIDs = {
+    Click = "rbxassetid://130778095",
+    ToggleOn = "rbxassetid://130778113",
+    ToggleOff = "rbxassetid://130778109",
+    Pop = "rbxassetid://9118823106",
+    Tick = "rbxassetid://6031091004",
+    Chime = "rbxassetid://6031094667"
+}
+
+local function playSound(id, vol, speed)
+    task.spawn(function()
+        pcall(function()
+            local s = Instance.new("Sound")
+            s.SoundId = id or SoundIDs.Click
+            s.Volume = vol or 0.35
+            s.PlaybackSpeed = speed or 1
+            s.Parent = SoundGui
+            s:Play()
+            game:GetService("Debris"):AddItem(s, 2)
+        end)
+    end)
+end
+
+-- Utilidades UI con animaciones y sonidos
 local UIUtils = {}
+
+function UIUtils.PlaySound(id, vol, speed)
+    playSound(id, vol, speed)
+end
+
 function UIUtils.MakeCorner(parent, radius)
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, radius or 8); c.Parent = parent; return c
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius or 8)
+    c.Parent = parent
+    return c
 end
+
 function UIUtils.MakeStroke(parent, color, thickness, transparency)
-    local s = Instance.new("UIStroke"); s.Color = color or Theme.Pink; s.Thickness = thickness or 1.5
-    s.Transparency = transparency or 0.2; s.Parent = parent; return s
+    local s = Instance.new("UIStroke")
+    s.Color = color or Theme.Pink
+    s.Thickness = thickness or 1.5
+    s.Transparency = transparency or 0.2
+    s.Parent = parent
+    return s
 end
+
 function UIUtils.MakeLabel(parent, text, size, color, font, align)
-    local l = Instance.new("TextLabel"); l.Size = size; l.BackgroundTransparency = 1; l.Text = text
-    l.TextColor3 = color or Theme.Text; l.Font = font or Enum.Font.GothamMedium; l.TextSize = 13
-    l.TextXAlignment = align or Enum.TextXAlignment.Left; l.Parent = parent; return l
+    local l = Instance.new("TextLabel")
+    l.Size = size
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = color or Theme.Text
+    l.Font = font or Enum.Font.GothamMedium
+    l.TextSize = 13
+    l.TextXAlignment = align or Enum.TextXAlignment.Left
+    l.Parent = parent
+    return l
 end
+
+function UIUtils.PopIn(guiObj, targetSize)
+    local original = targetSize or guiObj.Size
+    guiObj.Size = UDim2.new(original.X.Scale * 0.8, original.X.Offset * 0.8, original.Y.Scale * 0.8, original.Y.Offset * 0.8)
+    TweenService:Create(guiObj, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = original
+    }):Play()
+end
+
 function UIUtils.CreateToggle(parent, text, default, callback)
     local state = default or false
-    local frame = Instance.new("Frame"); frame.Size = UDim2.new(1, -10, 0, 34)
-    frame.BackgroundColor3 = Theme.Panel2; frame.BackgroundTransparency = 0.25; frame.BorderSizePixel = 0
-    frame.Parent = parent; UIUtils.MakeCorner(frame, 8)
-    UIUtils.MakeLabel(frame, text, UDim2.new(1, -60, 1, 0), Theme.Text).Position = UDim2.fromOffset(10, 0)
-    local sw = Instance.new("Frame"); sw.AnchorPoint = Vector2.new(1, 0.5); sw.Position = UDim2.new(1, -8, 0.5, 0)
-    sw.Size = UDim2.fromOffset(40, 20); sw.BackgroundColor3 = state and Theme.Pink or Color3.fromRGB(50, 45, 65)
-    sw.BorderSizePixel = 0; sw.Parent = frame; UIUtils.MakeCorner(sw, 10)
-    local dot = Instance.new("Frame"); dot.AnchorPoint = Vector2.new(0.5, 0.5)
-    dot.Position = UDim2.new(state and 0.72 or 0.28, 0, 0.5, 0); dot.Size = UDim2.fromOffset(14, 14)
-    dot.BackgroundColor3 = Color3.fromRGB(255, 255, 255); dot.BorderSizePixel = 0; dot.Parent = sw; UIUtils.MakeCorner(dot, 7)
-    local btn = Instance.new("TextButton"); btn.Size = UDim2.fromScale(1, 1); btn.BackgroundTransparency = 1; btn.Text = ""; btn.Parent = frame
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, -10, 0, 34)
+    frame.BackgroundColor3 = Theme.Panel2
+    frame.BackgroundTransparency = 0.25
+    frame.BorderSizePixel = 0
+    frame.Parent = parent
+    UIUtils.MakeCorner(frame, 8)
+
+    local label = UIUtils.MakeLabel(frame, text, UDim2.new(1, -60, 1, 0), Theme.Text)
+    label.Position = UDim2.fromOffset(10, 0)
+
+    local sw = Instance.new("Frame")
+    sw.AnchorPoint = Vector2.new(1, 0.5)
+    sw.Position = UDim2.new(1, -8, 0.5, 0)
+    sw.Size = UDim2.fromOffset(40, 20)
+    sw.BackgroundColor3 = state and Theme.Pink or Color3.fromRGB(50, 45, 65)
+    sw.BorderSizePixel = 0
+    sw.Parent = frame
+    UIUtils.MakeCorner(sw, 10)
+
+    local dot = Instance.new("Frame")
+    dot.AnchorPoint = Vector2.new(0.5, 0.5)
+    dot.Position = UDim2.new(state and 0.72 or 0.28, 0, 0.5, 0)
+    dot.Size = UDim2.fromOffset(14, 14)
+    dot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    dot.BorderSizePixel = 0
+    dot.Parent = sw
+    UIUtils.MakeCorner(dot, 7)
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.fromScale(1, 1)
+    btn.BackgroundTransparency = 1
+    btn.Text = ""
+    btn.Parent = frame
+
+    btn.MouseEnter:Connect(function()
+        TweenService:Create(frame, TweenInfo.new(0.12), { BackgroundTransparency = 0.08 }):Play()
+    end)
+    btn.MouseLeave:Connect(function()
+        TweenService:Create(frame, TweenInfo.new(0.12), { BackgroundTransparency = 0.25 }):Play()
+    end)
+
     btn.MouseButton1Click:Connect(function()
         state = not state
-        TweenService:Create(sw, TweenInfo.new(0.15), { BackgroundColor3 = state and Theme.Pink or Color3.fromRGB(50, 45, 65) }):Play()
-        TweenService:Create(dot, TweenInfo.new(0.15), { Position = UDim2.new(state and 0.72 or 0.28, 0, 0.5, 0) }):Play()
+        UIUtils.PlaySound(state and SoundIDs.ToggleOn or SoundIDs.ToggleOff, 0.3, state and 1.15 or 0.95)
+        TweenService:Create(sw, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            BackgroundColor3 = state and Theme.Pink or Color3.fromRGB(50, 45, 65)
+        }):Play()
+        TweenService:Create(dot, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Position = UDim2.new(state and 0.72 or 0.28, 0, 0.5, 0)
+        }):Play()
         if callback then callback(state) end
     end)
+
     return frame
 end
+
 function UIUtils.CreateButton(parent, text, color, callback)
-    local btn = Instance.new("TextButton"); btn.Size = UDim2.new(1, -10, 0, 34)
-    btn.BackgroundColor3 = color or Theme.Pink; btn.Text = text; btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btn.Font = Enum.Font.GothamBold; btn.TextSize = 13; btn.BorderSizePixel = 0; btn.Parent = parent; UIUtils.MakeCorner(btn, 8)
-    btn.MouseButton1Click:Connect(function() if callback then callback() end end)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -10, 0, 34)
+    btn.BackgroundColor3 = color or Theme.Pink
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 13
+    btn.BorderSizePixel = 0
+    btn.AutoButtonColor = false
+    btn.Parent = parent
+    UIUtils.MakeCorner(btn, 8)
+
+    local baseSize = btn.Size
+    btn.MouseEnter:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.1), {
+            BackgroundColor3 = (color or Theme.Pink):Lerp(Color3.new(1, 1, 1), 0.18)
+        }):Play()
+    end)
+    btn.MouseLeave:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.1), { BackgroundColor3 = color or Theme.Pink }):Play()
+        TweenService:Create(btn, TweenInfo.new(0.1), { Size = baseSize }):Play()
+    end)
+    btn.MouseButton1Down:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.07), {
+            Size = UDim2.new(baseSize.X.Scale, baseSize.X.Offset - 4, baseSize.Y.Scale, baseSize.Y.Offset - 2)
+        }):Play()
+    end)
+    btn.MouseButton1Up:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Size = baseSize
+        }):Play()
+    end)
+    btn.MouseButton1Click:Connect(function()
+        UIUtils.PlaySound(SoundIDs.Click, 0.35, 1)
+        if callback then callback() end
+    end)
     return btn
 end
+
 function UIUtils.CreateTextBox(parent, placeholder, defaultText, callback)
-    local box = Instance.new("TextBox"); box.Size = UDim2.new(1, -10, 0, 34); box.BackgroundColor3 = Theme.Panel2
-    box.TextColor3 = Theme.Text; box.PlaceholderText = placeholder or ""; box.PlaceholderColor3 = Theme.SubText
-    box.Text = defaultText or ""; box.Font = Enum.Font.GothamMedium; box.TextSize = 13; box.ClearTextOnFocus = false
-    box.BorderSizePixel = 0; box.Parent = parent; UIUtils.MakeCorner(box, 8)
-    box.FocusLost:Connect(function() if callback then callback(box.Text) end end)
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(1, -10, 0, 34)
+    box.BackgroundColor3 = Theme.Panel2
+    box.TextColor3 = Theme.Text
+    box.PlaceholderText = placeholder or ""
+    box.PlaceholderColor3 = Theme.SubText
+    box.Text = defaultText or ""
+    box.Font = Enum.Font.GothamMedium
+    box.TextSize = 13
+    box.ClearTextOnFocus = false
+    box.BorderSizePixel = 0
+    box.Parent = parent
+    UIUtils.MakeCorner(box, 8)
+    box.Focused:Connect(function()
+        UIUtils.PlaySound(SoundIDs.Pop, 0.2, 1.2)
+        TweenService:Create(box, TweenInfo.new(0.12), { BackgroundColor3 = Theme.Pink:Lerp(Theme.Panel2, 0.7) }):Play()
+    end)
+    box.FocusLost:Connect(function()
+        TweenService:Create(box, TweenInfo.new(0.12), { BackgroundColor3 = Theme.Panel2 }):Play()
+        UIUtils.PlaySound(SoundIDs.Tick, 0.2, 1)
+        if callback then callback(box.Text) end
+    end)
     return box
 end
+
 function UIUtils.CreateSlider(parent, text, min, max, default, callback)
-    local frame = Instance.new("Frame"); frame.Size = UDim2.new(1, -10, 0, 50); frame.BackgroundColor3 = Theme.Panel2
-    frame.BackgroundTransparency = 0.25; frame.BorderSizePixel = 0; frame.Parent = parent; UIUtils.MakeCorner(frame, 8)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, -10, 0, 50)
+    frame.BackgroundColor3 = Theme.Panel2
+    frame.BackgroundTransparency = 0.25
+    frame.BorderSizePixel = 0
+    frame.Parent = parent
+    UIUtils.MakeCorner(frame, 8)
+
     local val = default or min
     local label = UIUtils.MakeLabel(frame, text .. ": " .. tostring(val), UDim2.new(0.8, 0, 0, 22), Theme.Text)
     label.Position = UDim2.fromOffset(10, 4)
-    local track = Instance.new("Frame"); track.AnchorPoint = Vector2.new(0.5, 0.5); track.Position = UDim2.new(0.5, 0, 0.75, 0)
-    track.Size = UDim2.new(0.9, 0, 0, 7); track.BackgroundColor3 = Color3.fromRGB(45, 38, 60); track.BorderSizePixel = 0
-    track.Parent = frame; UIUtils.MakeCorner(track, 4)
-    local fill = Instance.new("Frame"); fill.Size = UDim2.fromScale((val - min) / math.max(1, (max - min)), 1)
-    fill.BackgroundColor3 = Theme.Pink; fill.BorderSizePixel = 0; fill.Parent = track; UIUtils.MakeCorner(fill, 4)
-    local knob = Instance.new("Frame"); knob.AnchorPoint = Vector2.new(0.5, 0.5)
+
+    local track = Instance.new("Frame")
+    track.AnchorPoint = Vector2.new(0.5, 0.5)
+    track.Position = UDim2.new(0.5, 0, 0.75, 0)
+    track.Size = UDim2.new(0.9, 0, 0, 7)
+    track.BackgroundColor3 = Color3.fromRGB(45, 38, 60)
+    track.BorderSizePixel = 0
+    track.Parent = frame
+    UIUtils.MakeCorner(track, 4)
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.fromScale((val - min) / math.max(1, (max - min)), 1)
+    fill.BackgroundColor3 = Theme.Pink
+    fill.BorderSizePixel = 0
+    fill.Parent = track
+    UIUtils.MakeCorner(fill, 4)
+
+    local knob = Instance.new("Frame")
+    knob.AnchorPoint = Vector2.new(0.5, 0.5)
     knob.Position = UDim2.new((val - min) / math.max(1, (max - min)), 0, 0.5, 0)
-    knob.Size = UDim2.fromOffset(16, 16); knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    knob.BorderSizePixel = 0; knob.Parent = track; UIUtils.MakeCorner(knob, 8); UIUtils.MakeStroke(knob, Theme.Pink, 2)
+    knob.Size = UDim2.fromOffset(16, 16)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.BorderSizePixel = 0
+    knob.Parent = track
+    UIUtils.MakeCorner(knob, 8)
+    UIUtils.MakeStroke(knob, Theme.Pink, 2)
+
     local dragging = false
+    local lastTick = 0
     local function updateFromX(x)
         local rel = math.clamp((x - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
         val = math.floor(min + rel * (max - min) + 0.5)
-        fill.Size = UDim2.fromScale(rel, 1); knob.Position = UDim2.new(rel, 0, 0.5, 0)
-        label.Text = text .. ": " .. tostring(val); if callback then callback(val) end
+        fill.Size = UDim2.fromScale(rel, 1)
+        knob.Position = UDim2.new(rel, 0, 0.5, 0)
+        label.Text = text .. ": " .. tostring(val)
+        if tick() - lastTick > 0.06 then
+            lastTick = tick()
+            UIUtils.PlaySound(SoundIDs.Tick, 0.12, 0.8 + rel * 0.8)
+        end
+        if callback then callback(val) end
     end
-    local btn = Instance.new("TextButton"); btn.Size = UDim2.fromScale(1, 1); btn.BackgroundTransparency = 1; btn.Text = ""; btn.Parent = frame
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.fromScale(1, 1)
+    btn.BackgroundTransparency = 1
+    btn.Text = ""
+    btn.Parent = frame
     btn.InputBegan:Connect(function(i)
         if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragging = true; updateFromX(i.Position.X)
+            dragging = true
+            UIUtils.PlaySound(SoundIDs.Click, 0.2, 1.2)
+            TweenService:Create(knob, TweenInfo.new(0.12), { Size = UDim2.fromOffset(21, 21) }):Play()
+            updateFromX(i.Position.X)
         end
     end)
     UserInputService.InputChanged:Connect(function(i)
@@ -205,41 +389,147 @@ function UIUtils.CreateSlider(parent, text, min, max, default, callback)
     end)
     UserInputService.InputEnded:Connect(function(i)
         if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
+            if dragging then
+                dragging = false
+                TweenService:Create(knob, TweenInfo.new(0.15, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(16, 16) }):Play()
+            end
         end
     end)
     return frame
 end
+
 function UIUtils.CreateColorWheel(parent, text, defaultColor, callback)
-    local frame = Instance.new("Frame"); frame.Size = UDim2.new(1, -10, 0, 40); frame.BackgroundColor3 = Theme.Panel2
-    frame.BackgroundTransparency = 0.25; frame.BorderSizePixel = 0; frame.Parent = parent; UIUtils.MakeCorner(frame, 8)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, -10, 0, 40)
+    frame.BackgroundColor3 = Theme.Panel2
+    frame.BackgroundTransparency = 0.25
+    frame.BorderSizePixel = 0
+    frame.Parent = parent
+    UIUtils.MakeCorner(frame, 8)
+
     UIUtils.MakeLabel(frame, text, UDim2.new(0.6, 0, 1, 0), Theme.Text).Position = UDim2.fromOffset(10, 0)
+
     local current = defaultColor
-    local preview = Instance.new("Frame"); preview.AnchorPoint = Vector2.new(1, 0.5); preview.Position = UDim2.new(1, -10, 0.5, 0)
-    preview.Size = UDim2.fromOffset(46, 22); preview.BackgroundColor3 = current; preview.BorderSizePixel = 0
-    preview.Parent = frame; UIUtils.MakeCorner(preview, 6); UIUtils.MakeStroke(preview, Color3.fromRGB(255, 255, 255), 1, 0.3)
-    local btn = Instance.new("TextButton"); btn.Size = UDim2.fromScale(1, 1); btn.BackgroundTransparency = 1; btn.Text = ""; btn.Parent = frame
+    local preview = Instance.new("Frame")
+    preview.AnchorPoint = Vector2.new(1, 0.5)
+    preview.Position = UDim2.new(1, -10, 0.5, 0)
+    preview.Size = UDim2.fromOffset(46, 22)
+    preview.BackgroundColor3 = current
+    preview.BorderSizePixel = 0
+    preview.Parent = frame
+    UIUtils.MakeCorner(preview, 6)
+    UIUtils.MakeStroke(preview, Color3.fromRGB(255, 255, 255), 1, 0.3)
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.fromScale(1, 1)
+    btn.BackgroundTransparency = 1
+    btn.Text = ""
+    btn.Parent = frame
+
     btn.MouseButton1Click:Connect(function()
-        local picker = Instance.new("Frame"); picker.Size = UDim2.fromOffset(195, 165)
-        picker.Position = UDim2.new(0, 0, 1, 4); picker.BackgroundColor3 = Theme.Panel; picker.BorderSizePixel = 0
-        picker.ZIndex = 30; picker.Parent = frame; UIUtils.MakeCorner(picker, 8); UIUtils.MakeStroke(picker, Theme.Pink, 1.5)
+        UIUtils.PlaySound(SoundIDs.Pop, 0.3, 1.1)
+        -- Modal centrado para que no se corte en móvil ni ScrollingFrame
+        local overlay = Instance.new("Frame")
+        overlay.Size = UDim2.fromScale(1, 1)
+        overlay.BackgroundColor3 = Color3.new(0, 0, 0)
+        overlay.BackgroundTransparency = 0.45
+        overlay.ZIndex = 50
+        overlay.Parent = ParentGui:FindFirstChild("FH_MainGUI") or frame
+
+        local picker = Instance.new("Frame")
+        picker.AnchorPoint = Vector2.new(0.5, 0.5)
+        picker.Position = UDim2.fromScale(0.5, 0.5)
+        picker.Size = UDim2.fromOffset(240, 175)
+        picker.BackgroundColor3 = Theme.Panel
+        picker.BorderSizePixel = 0
+        picker.ZIndex = 51
+        picker.Parent = overlay
+        UIUtils.MakeCorner(picker, 12)
+        UIUtils.MakeStroke(picker, Theme.Pink, 2, 0.1)
+        UIUtils.PopIn(picker, UDim2.fromOffset(240, 175))
+
+        local title = UIUtils.MakeLabel(picker, text, UDim2.new(1, -20, 0, 24), Theme.Pink, Enum.Font.GothamBold, Enum.TextXAlignment.Center)
+        title.Position = UDim2.fromOffset(10, 4)
+        title.ZIndex = 52
+
         local r = UIUtils.CreateSlider(picker, "R", 0, 255, math.floor(current.R * 255), function(v)
             current = Color3.fromRGB(v, math.floor(current.G * 255), math.floor(current.B * 255))
-            preview.BackgroundColor3 = current; if callback then callback(current) end
-        end); r.Position = UDim2.fromOffset(0, 4); r.Size = UDim2.new(1, -8, 0, 48)
+            preview.BackgroundColor3 = current
+            if callback then callback(current) end
+        end)
+        r.Position = UDim2.fromOffset(8, 30)
+        r.Size = UDim2.new(1, -16, 0, 40)
+        r.ZIndex = 52
+
         local g = UIUtils.CreateSlider(picker, "G", 0, 255, math.floor(current.G * 255), function(v)
             current = Color3.fromRGB(math.floor(current.R * 255), v, math.floor(current.B * 255))
-            preview.BackgroundColor3 = current; if callback then callback(current) end
-        end); g.Position = UDim2.fromOffset(0, 54); g.Size = UDim2.new(1, -8, 0, 48)
+            preview.BackgroundColor3 = current
+            if callback then callback(current) end
+        end)
+        g.Position = UDim2.fromOffset(8, 72)
+        g.Size = UDim2.new(1, -16, 0, 40)
+        g.ZIndex = 52
+
         local b = UIUtils.CreateSlider(picker, "B", 0, 255, math.floor(current.B * 255), function(v)
             current = Color3.fromRGB(math.floor(current.R * 255), math.floor(current.G * 255), v)
-            preview.BackgroundColor3 = current; if callback then callback(current) end
-        end); b.Position = UDim2.fromOffset(0, 104); b.Size = UDim2.new(1, -8, 0, 48)
-        local close = Instance.new("TextButton"); close.Size = UDim2.fromScale(1, 1); close.BackgroundTransparency = 1
-        close.Text = ""; close.Modal = true; close.Parent = picker
-        close.MouseButton1Click:Connect(function() picker:Destroy() end)
+            preview.BackgroundColor3 = current
+            if callback then callback(current) end
+        end)
+        b.Position = UDim2.fromOffset(8, 114)
+        b.Size = UDim2.new(1, -16, 0, 40)
+        b.ZIndex = 52
+
+        local close = Instance.new("TextButton")
+        close.Size = UDim2.fromScale(1, 1)
+        close.BackgroundTransparency = 1
+        close.Text = ""
+        close.ZIndex = 53
+        close.Parent = overlay
+        close.MouseButton1Click:Connect(function()
+            UIUtils.PlaySound(SoundIDs.ToggleOff, 0.25, 1)
+            TweenService:Create(overlay, TweenInfo.new(0.16), { BackgroundTransparency = 1 }):Play()
+            TweenService:Create(picker, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+                Size = UDim2.fromOffset(160, 115)
+            }):Play()
+            task.wait(0.16)
+            overlay:Destroy()
+        end)
     end)
+
     return frame
+end
+
+-- Toast notifications
+function UIUtils.Notify(msg, color)
+    task.spawn(function()
+        local sg = ParentGui:FindFirstChild("FH_MainGUI")
+        if not sg then return end
+        local toast = Instance.new("Frame")
+        toast.AnchorPoint = Vector2.new(0.5, 1)
+        toast.Position = UDim2.new(0.5, 0, 0.86, 30)
+        toast.Size = UDim2.fromOffset(280, 36)
+        toast.BackgroundColor3 = Theme.Bg
+        toast.BackgroundTransparency = 0.1
+        toast.BorderSizePixel = 0
+        toast.ZIndex = 100
+        toast.Parent = sg
+        UIUtils.MakeCorner(toast, 10)
+        UIUtils.MakeStroke(toast, color or Theme.Pink, 1.5, 0)
+
+        local lbl = UIUtils.MakeLabel(toast, msg, UDim2.fromScale(1, 1), Theme.Text, Enum.Font.GothamBold, Enum.TextXAlignment.Center)
+        lbl.ZIndex = 101
+
+        TweenService:Create(toast, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Position = UDim2.new(0.5, 0, 0.86, -10)
+        }):Play()
+        task.wait(2.2)
+        TweenService:Create(toast, TweenInfo.new(0.2), {
+            Position = UDim2.new(0.5, 0, 0.86, 30),
+            BackgroundTransparency = 1
+        }):Play()
+        task.wait(0.22)
+        toast:Destroy()
+    end)
 end
 
 _G.FH_Hub = {
@@ -248,75 +538,275 @@ _G.FH_Hub = {
     Utils = UIUtils,
     ParentGui = ParentGui,
     LocalPlayer = LocalPlayer,
+    SoundGui = SoundGui,
+    SoundIDs = SoundIDs,
     LoadedModules = {}
 }
 
--- UI de carga
+-- Loader UI
 local function buildLoaderUI()
     local sg = Instance.new("ScreenGui")
-    sg.Name = "FH_Loader"; sg.ResetOnSpawn = false; sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    sg.IgnoreGuiInset = true; sg.DisplayOrder = 999; sg.Parent = ParentGui
+    sg.Name = "FH_Loader"
+    sg.ResetOnSpawn = false
+    sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    sg.IgnoreGuiInset = true
+    sg.DisplayOrder = 999
+    sg.Parent = ParentGui
 
-    local bg = Instance.new("Frame"); bg.Size = UDim2.fromScale(1, 1); bg.BackgroundColor3 = Color3.fromRGB(22, 16, 32)
-    bg.BackgroundTransparency = 0.2; bg.BorderSizePixel = 0; bg.Parent = sg
+    local bg = Instance.new("Frame")
+    bg.Size = UDim2.fromScale(1, 1)
+    bg.BackgroundColor3 = Color3.fromRGB(22, 16, 32)
+    bg.BackgroundTransparency = 0.2
+    bg.BorderSizePixel = 0
+    bg.Parent = sg
+
     local bgGrad = Instance.new("UIGradient")
-    bgGrad.Color = ColorSequence.new(Color3.fromRGB(42, 22, 58), Color3.fromRGB(14, 11, 22)); bgGrad.Rotation = 45; bgGrad.Parent = bg
+    bgGrad.Color = ColorSequence.new(Color3.fromRGB(42, 22, 58), Color3.fromRGB(14, 11, 22))
+    bgGrad.Rotation = 45
+    bgGrad.Parent = bg
 
-    local card = Instance.new("Frame"); card.AnchorPoint = Vector2.new(0.5, 0.5); card.Position = UDim2.fromScale(0.5, 0.5)
-    card.Size = UDim2.new(0.46, 0, 0.48, 0); card.BackgroundColor3 = Theme.Bg; card.BorderSizePixel = 0; card.Parent = sg
-    local aspect = Instance.new("UIAspectRatioConstraint"); aspect.AspectRatio = 1.72; aspect.DominantAxis = Enum.DominantAxis.Width; aspect.Parent = card
-    UIUtils.MakeCorner(card, 22); UIUtils.MakeStroke(card, Theme.Pink, 2, 0.1)
+    -- Partículas flotantes de fondo
+    local particles = {}
+    for i = 1, 18 do
+        local p = Instance.new("Frame")
+        local sz = math.random(4, 10)
+        p.Size = UDim2.fromOffset(sz, sz)
+        p.Position = UDim2.fromScale(math.random(), math.random())
+        p.BackgroundColor3 = (i % 2 == 0) and Theme.Pink or Theme.Purple
+        p.BackgroundTransparency = 0.45
+        p.BorderSizePixel = 0
+        p.Parent = bg
+        UIUtils.MakeCorner(p, sz)
+        table.insert(particles, {
+            Frame = p,
+            Speed = math.random(15, 40) / 1000,
+            Phase = math.random() * 6.28,
+            BaseX = p.Position.X.Scale
+        })
+    end
 
-    local logo = Instance.new("Frame"); logo.AnchorPoint = Vector2.new(0.5, 0); logo.Position = UDim2.new(0.5, 0, 0.07, 0)
-    logo.Size = UDim2.fromOffset(68, 68); logo.BackgroundColor3 = Theme.Bg; logo.BorderSizePixel = 0; logo.Parent = card
-    UIUtils.MakeCorner(logo, 34); UIUtils.MakeStroke(logo, Theme.Pink, 2.5, 0)
-    local fh = UIUtils.MakeLabel(logo, "FH", UDim2.fromScale(1, 1), Theme.Pink, Enum.Font.GothamBlack, Enum.TextXAlignment.Center); fh.TextSize = 22
+    local card = Instance.new("Frame")
+    card.AnchorPoint = Vector2.new(0.5, 0.5)
+    card.Position = UDim2.fromScale(0.5, 0.5)
+    card.Size = UDim2.new(0.46, 0, 0.48, 0)
+    card.BackgroundColor3 = Theme.Bg
+    card.BorderSizePixel = 0
+    card.Parent = sg
+
+    local aspect = Instance.new("UIAspectRatioConstraint")
+    aspect.AspectRatio = 1.72
+    aspect.DominantAxis = Enum.DominantAxis.Width
+    aspect.Parent = card
+    UIUtils.MakeCorner(card, 22)
+    UIUtils.MakeStroke(card, Theme.Pink, 2, 0.1)
+
+    -- Animación de entrada del Card
+    card.Size = UDim2.new(0.35, 0, 0.36, 0)
+    TweenService:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = UDim2.new(0.46, 0, 0.48, 0)
+    }):Play()
+
+    -- Logo FH con anillo de progreso circular (mitades recortadas)
+    local logoHolder = Instance.new("Frame")
+    logoHolder.AnchorPoint = Vector2.new(0.5, 0)
+    logoHolder.Position = UDim2.new(0.5, 0, 0.07, 0)
+    logoHolder.Size = UDim2.fromOffset(68, 68)
+    logoHolder.BackgroundColor3 = Theme.Bg
+    logoHolder.BorderSizePixel = 0
+    logoHolder.Parent = card
+    UIUtils.MakeCorner(logoHolder, 34)
+    UIUtils.MakeStroke(logoHolder, Color3.fromRGB(70, 35, 75), 2.5, 0.1)
+
+    local fh = UIUtils.MakeLabel(logoHolder, "FH", UDim2.fromScale(1, 1), Theme.Pink, Enum.Font.GothamBlack, Enum.TextXAlignment.Center)
+    fh.TextSize = 22
+
+    -- Mitad derecha del anillo (0% - 50%)
+    local clipRight = Instance.new("Frame")
+    clipRight.AnchorPoint = Vector2.new(0.5, 0.5)
+    clipRight.Position = UDim2.fromScale(0.5, 0.5)
+    clipRight.Size = UDim2.fromScale(0.5, 1)
+    clipRight.BackgroundTransparency = 1
+    clipRight.ClipsDescendants = true
+    clipRight.ZIndex = 2
+    clipRight.Parent = logoHolder
+
+    local ringRight = Instance.new("Frame")
+    ringRight.AnchorPoint = Vector2.new(0.5, 0.5)
+    ringRight.Position = UDim2.new(0, 17, 0.5, 0) -- centro del semicírculo derecho
+    ringRight.Size = UDim2.fromOffset(68, 68)
+    ringRight.BackgroundTransparency = 1
+    ringRight.Rotation = 0
+    ringRight.Parent = clipRight
+    local rrStroke = Instance.new("UIStroke")
+    rrStroke.Color = Theme.Pink
+    rrStroke.Thickness = 3
+    rrStroke.Parent = ringRight
+    local rrCorner = Instance.new("UICorner")
+    rrCorner.CornerRadius = UDim.new(1, 0)
+    rrCorner.Parent = ringRight
+
+    -- Mitad izquierda del anillo (50% - 100%)
+    local clipLeft = Instance.new("Frame")
+    clipLeft.AnchorPoint = Vector2.new(0.5, 0.5)
+    clipLeft.Position = UDim2.fromScale(0.5, 0.5)
+    clipLeft.Size = UDim2.fromScale(0.5, 1)
+    clipLeft.BackgroundTransparency = 1
+    clipLeft.ClipsDescendants = true
+    clipLeft.ZIndex = 2
+    clipLeft.Parent = logoHolder
+
+    local ringLeft = Instance.new("Frame")
+    ringLeft.AnchorPoint = Vector2.new(0.5, 0.5)
+    ringLeft.Position = UDim2.new(1, -17, 0.5, 0)
+    ringLeft.Size = UDim2.fromOffset(68, 68)
+    ringLeft.BackgroundTransparency = 1
+    ringLeft.Rotation = 0
+    ringLeft.Parent = clipLeft
+    local rlStroke = Instance.new("UIStroke")
+    rlStroke.Color = Theme.Pink
+    rlStroke.Thickness = 3
+    rlStroke.Parent = ringLeft
+    local rlCorner = Instance.new("UICorner")
+    rlCorner.CornerRadius = UDim.new(1, 0)
+    rlCorner.Parent = ringLeft
 
     local title = UIUtils.MakeLabel(card, "FATASSES HUB", UDim2.fromScale(0.85, 0.13), Color3.fromRGB(210, 125, 255), Enum.Font.GothamBlack, Enum.TextXAlignment.Center)
-    title.AnchorPoint = Vector2.new(0.5, 0); title.Position = UDim2.new(0.5, 0, 0.35, 0); title.TextScaled = true
-    local tGrad = Instance.new("UIGradient"); tGrad.Color = ColorSequence.new(Color3.fromRGB(155, 110, 255), Color3.fromRGB(255, 110, 190)); tGrad.Parent = title
+    title.AnchorPoint = Vector2.new(0.5, 0)
+    title.Position = UDim2.new(0.5, 0, 0.35, 0)
+    title.TextScaled = true
+    local tGrad = Instance.new("UIGradient")
+    tGrad.Color = ColorSequence.new(Color3.fromRGB(155, 110, 255), Color3.fromRGB(255, 110, 190))
+    tGrad.Parent = title
 
     local beta = UIUtils.MakeLabel(card, "B E T A   V E R S I O N", UDim2.fromScale(0.6, 0.05), Theme.SubText, Enum.Font.GothamMedium, Enum.TextXAlignment.Center)
-    beta.AnchorPoint = Vector2.new(0.5, 0); beta.Position = UDim2.new(0.5, 0, 0.49, 0); beta.TextSize = 12
+    beta.AnchorPoint = Vector2.new(0.5, 0)
+    beta.Position = UDim2.new(0.5, 0, 0.49, 0)
+    beta.TextSize = 12
 
     local phraseLbl = UIUtils.MakeLabel(card, ShortPhrases[1], UDim2.fromScale(0.88, 0.08), Theme.Text, Enum.Font.GothamBold, Enum.TextXAlignment.Center)
-    phraseLbl.AnchorPoint = Vector2.new(0.5, 0); phraseLbl.Position = UDim2.new(0.5, 0, 0.57, 0); phraseLbl.TextScaled = true
+    phraseLbl.AnchorPoint = Vector2.new(0.5, 0)
+    phraseLbl.Position = UDim2.new(0.5, 0, 0.57, 0)
+    phraseLbl.TextScaled = true
 
-    local barBg = Instance.new("Frame"); barBg.AnchorPoint = Vector2.new(0.5, 0.5); barBg.Position = UDim2.fromScale(0.5, 0.73)
-    barBg.Size = UDim2.fromScale(0.8, 0.045); barBg.BackgroundColor3 = Color3.fromRGB(22, 16, 30); barBg.BorderSizePixel = 0; barBg.Parent = card
-    UIUtils.MakeCorner(barBg, 10); UIUtils.MakeStroke(barBg, Color3.fromRGB(90, 40, 90), 1, 0.1)
+    local barBg = Instance.new("Frame")
+    barBg.AnchorPoint = Vector2.new(0.5, 0.5)
+    barBg.Position = UDim2.fromScale(0.5, 0.73)
+    barBg.Size = UDim2.fromScale(0.8, 0.045)
+    barBg.BackgroundColor3 = Color3.fromRGB(22, 16, 30)
+    barBg.BorderSizePixel = 0
+    barBg.Parent = card
+    UIUtils.MakeCorner(barBg, 10)
+    UIUtils.MakeStroke(barBg, Color3.fromRGB(90, 40, 90), 1, 0.1)
 
-    local barFill = Instance.new("Frame"); barFill.Size = UDim2.fromScale(0.05, 1); barFill.BackgroundColor3 = Theme.Pink
-    barFill.BorderSizePixel = 0; barFill.Parent = barBg; UIUtils.MakeCorner(barFill, 10)
+    local barFill = Instance.new("Frame")
+    barFill.Size = UDim2.fromScale(0.05, 1)
+    barFill.BackgroundColor3 = Theme.Pink
+    barFill.BorderSizePixel = 0
+    barFill.Parent = barBg
+    UIUtils.MakeCorner(barFill, 10)
 
-    local knob = Instance.new("Frame"); knob.AnchorPoint = Vector2.new(0.5, 0.5); knob.Position = UDim2.new(1, 0, 0.5, 0)
-    knob.Size = UDim2.fromOffset(22, 22); knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255); knob.BorderSizePixel = 0; knob.ZIndex = 3
-    knob.Parent = barFill; UIUtils.MakeCorner(knob, 11); UIUtils.MakeStroke(knob, Theme.Pink, 2, 0)
+    local knob = Instance.new("Frame")
+    knob.AnchorPoint = Vector2.new(0.5, 0.5)
+    knob.Position = UDim2.new(1, 0, 0.5, 0)
+    knob.Size = UDim2.fromOffset(22, 22)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.BorderSizePixel = 0
+    knob.ZIndex = 3
+    knob.Parent = barFill
+    UIUtils.MakeCorner(knob, 11)
+    UIUtils.MakeStroke(knob, Theme.Pink, 2, 0)
 
     local leftLbl = UIUtils.MakeLabel(card, SubStatuses[1], UDim2.fromScale(0.64, 0.07), Theme.SubText, Enum.Font.Gotham)
-    leftLbl.AnchorPoint = Vector2.new(0, 0.5); leftLbl.Position = UDim2.new(0.1, 0, 0.83, 0); leftLbl.TextSize = 12; leftLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    leftLbl.AnchorPoint = Vector2.new(0, 0.5)
+    leftLbl.Position = UDim2.new(0.1, 0, 0.83, 0)
+    leftLbl.TextSize = 12
+    leftLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
     local pctLbl = UIUtils.MakeLabel(card, "0%", UDim2.fromScale(0.14, 0.07), Theme.Pink, Enum.Font.GothamBold, Enum.TextXAlignment.Right)
-    pctLbl.AnchorPoint = Vector2.new(1, 0.5); pctLbl.Position = UDim2.new(0.9, 0, 0.83, 0)
+    pctLbl.AnchorPoint = Vector2.new(1, 0.5)
+    pctLbl.Position = UDim2.new(0.9, 0, 0.83, 0)
 
-    local footer = Instance.new("Frame"); footer.AnchorPoint = Vector2.new(0.5, 1); footer.Position = UDim2.new(0.5, 0, 0.94, -10)
-    footer.Size = UDim2.fromScale(0.46, 0.055); footer.BackgroundColor3 = Color3.fromRGB(12, 10, 18); footer.BackgroundTransparency = 0.15
-    footer.BorderSizePixel = 0; footer.Parent = sg; UIUtils.MakeCorner(footer, 8)
-    UIUtils.MakeLabel(footer, "Fatasses Hub | YouTube: SashaABigLesebanese | Server: New York", UDim2.fromScale(1, 1), Theme.Text, Enum.Font.GothamMedium, Enum.TextXAlignment.Center).TextSize = 12
+    local footer = Instance.new("Frame")
+    footer.AnchorPoint = Vector2.new(0.5, 1)
+    footer.Position = UDim2.new(0.5, 0, 0.94, -10)
+    footer.Size = UDim2.fromScale(0.46, 0.055)
+    footer.BackgroundColor3 = Color3.fromRGB(12, 10, 18)
+    footer.BackgroundTransparency = 0.15
+    footer.BorderSizePixel = 0
+    footer.Parent = sg
+    UIUtils.MakeCorner(footer, 8)
 
-    return { ScreenGui = sg, Fill = barFill, Knob = knob, Pct = pctLbl, Phrase = phraseLbl, Left = leftLbl }
+    local fTxt = UIUtils.MakeLabel(footer, "Fatasses Hub | YouTube: SashaABigLesebanese | Server: New York", UDim2.fromScale(1, 1), Theme.Text, Enum.Font.GothamMedium, Enum.TextXAlignment.Center)
+    fTxt.TextSize = 12
+
+    return {
+        ScreenGui = sg,
+        Card = card,
+        Fill = barFill,
+        Knob = knob,
+        Pct = pctLbl,
+        Phrase = phraseLbl,
+        Left = leftLbl,
+        RingRight = ringRight,
+        RingLeft = ringLeft,
+        TitleGrad = tGrad,
+        Particles = particles
+    }
 end
 
 local LoaderUI = buildLoaderUI()
 
+local currentProgress = 0
+
 local function setProgress(p, phrase, leftText)
-    TweenService:Create(LoaderUI.Fill, TweenInfo.new(0.25), { Size = UDim2.fromScale(math.clamp(p / 100, 0.04, 1), 1) }):Play()
-    LoaderUI.Pct.Text = math.floor(p) .. "%"
-    if phrase then LoaderUI.Phrase.Text = phrase end
-    if leftText then LoaderUI.Left.Text = leftText end
+    currentProgress = math.clamp(p, 0, 100)
+    TweenService:Create(LoaderUI.Fill, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        Size = UDim2.fromScale(math.clamp(currentProgress / 100, 0.04, 1), 1)
+    }):Play()
+    LoaderUI.Pct.Text = math.floor(currentProgress) .. "%"
+
+    -- Anillo circular FH
+    local frac = currentProgress / 100
+    if frac <= 0.5 then
+        LoaderUI.RingRight.Rotation = (frac / 0.5) * 180
+        LoaderUI.RingLeft.Rotation = 0
+    else
+        LoaderUI.RingRight.Rotation = 180
+        LoaderUI.RingLeft.Rotation = ((frac - 0.5) / 0.5) * 180
+    end
+
+    if phrase then
+        LoaderUI.Phrase.Text = phrase
+        LoaderUI.Phrase.TextTransparency = 0.65
+        TweenService:Create(LoaderUI.Phrase, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
+    end
+    if leftText then
+        LoaderUI.Left.Text = leftText
+    end
+    playSound(SoundIDs.Tick, 0.18, 0.9 + frac * 0.4)
 end
 
--- Descarga cada módulo
+-- Animaciones continuas del Loader
+local loaderAlive = true
+task.spawn(function()
+    while loaderAlive and LoaderUI.ScreenGui.Parent do
+        RunService.RenderStepped:Wait()
+        local t = tick()
+        -- Pulso de la perilla
+        local pulse = 1 + math.sin(t * 7) * 0.12
+        LoaderUI.Knob.Size = UDim2.fromOffset(22 * pulse, 22 * pulse)
+        -- Brillo del gradiente del título
+        LoaderUI.TitleGrad.Offset = Vector2.new(math.sin(t * 1.8) * 0.25, 0)
+        -- Partículas flotantes
+        for _, pt in ipairs(LoaderUI.Particles) do
+            local y = (pt.Frame.Position.Y.Scale + pt.Speed) % 1
+            local x = pt.BaseX + math.sin(t * 1.5 + pt.Phase) * 0.015
+            pt.Frame.Position = UDim2.fromScale(math.clamp(x, 0.02, 0.98), y)
+        end
+    end
+end)
+
+-- Descarga módulos
 local function downloadModule(entry)
     local name = entry.Name
     local holder = Instance.new("Folder")
@@ -353,13 +843,14 @@ task.spawn(function()
     setProgress(5, ShortPhrases[1], LongTips[1])
 
     task.spawn(function()
-        while LoaderUI.ScreenGui.Parent do
-            task.wait(1.1)
+        while loaderAlive and LoaderUI.ScreenGui.Parent do
+            task.wait(1.15)
             idxPhrase = (idxPhrase % #ShortPhrases) + 1
             idxTip = (idxTip % #LongTips) + 1
             idxSub = (idxSub % #SubStatuses) + 1
             LoaderUI.Phrase.Text = ShortPhrases[idxPhrase]
             LoaderUI.Left.Text = (math.random(1, 2) == 1) and LongTips[idxTip] or SubStatuses[idxSub]
+            playSound(SoundIDs.Pop, 0.14, 1.1)
         end
     end)
 
@@ -380,13 +871,23 @@ task.spawn(function()
     end
 
     setProgress(95, "Finalizing... like my coffee, this takes a second.", "Wiring Sasha's brain... mostly sarcasm.")
-    task.wait(0.4)
+    task.wait(0.35)
     setProgress(100, "Done. You're welcome.", "Neru is judging your executor. Just saying.")
+    playSound(SoundIDs.Chime, 0.45, 1)
 
+    -- Mostrar MainGUI con animación
     if _G.FH_Hub.ShowMainGUI then
         pcall(_G.FH_Hub.ShowMainGUI)
     end
 
-    task.wait(0.45)
+    task.wait(0.35)
+    loaderAlive = false
+    TweenService:Create(LoaderUI.Card, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+        Size = UDim2.new(0.32, 0, 0.33, 0)
+    }):Play()
+    TweenService:Create(LoaderUI.ScreenGui:FindFirstChildOfClass("Frame"), TweenInfo.new(0.28), {
+        BackgroundTransparency = 1
+    }):Play()
+    task.wait(0.3)
     LoaderUI.ScreenGui:Destroy()
 end)
