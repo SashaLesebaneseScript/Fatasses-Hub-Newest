@@ -10,7 +10,7 @@ local S = Hub.Services
 local Players, RunService = S.Players, S.RunService
 local LP = Players.LocalPlayer
 local UI, Config, H = Hub.UI, Hub.Config, Hub.Helpers
-local tab = UI:GetTab("Class A")
+local tab = UI:GetTab("class a")
 if not tab then return end
 
 local target, ticks, visuals = nil, 0, false
@@ -42,11 +42,11 @@ local function findTarget()
     return best
 end
 
-UI:Section(tab, "HEALING")
-UI:Toggle(tab, "Auto Heal", false, function(v) Config.ClassA.AutoHeal = v end)
-UI:Toggle(tab, "Auto Heal Self", false, function(v) Config.ClassA.AutoSelf = v end)
-UI:Toggle(tab, "No Cooldown", false, function(v) Config.ClassA.NoCooldown = v end)
-UI:Toggle(tab, "Get a Lot of Money", false, function(v)
+UI:Section(tab, "healing")
+UI:Toggle(tab, "auto heal", false, function(v) Config.ClassA.AutoHeal = v end)
+UI:Toggle(tab, "auto heal self", false, function(v) Config.ClassA.AutoSelf = v end)
+UI:Toggle(tab, "no cooldown", false, function(v) Config.ClassA.NoCooldown = v end)
+UI:Toggle(tab, "get a lot of money", false, function(v)
     Config.ClassA.Money = v
     if v then
         task.spawn(function()
@@ -59,7 +59,7 @@ UI:Toggle(tab, "Get a Lot of Money", false, function(v)
         end)
     end
 end)
-UI:Toggle(tab, "Infinite Healing", false, function(v) Config.ClassA.Infinite = v end)
+UI:Toggle(tab, "infinite healing", false, function(v) Config.ClassA.Infinite = v end)
 
 Hub.connect(RunService.Heartbeat, function()
     local heal = Hub.Remotes.Heal
