@@ -1,6 +1,6 @@
 --[[
     FATASSES HUB • Movement
-    Inf stamina, forced stamina values, extra speed points.
+    Additive speed: reads what the game set, only writes when a feature is on.
 ]]
 
 local Hub = getgenv().FatassesHub
@@ -17,10 +17,19 @@ local sprintKeys = {
     [Enum.KeyCode.LeftShift] = true, [Enum.KeyCode.RightShift] = true, [Enum.KeyCode.ButtonL3] = true,
 }
 local held, toggleSprint = {}, false
+local lastWritten, lastBase
 
 local function sprinting()
     if next(held) then return true end
     return toggleSprint
+end
+
+local function speedActive()
+    return Config.Movement.InfStamina or Config.Movement.ExtraSpeed
+end
+
+local function staminaActive()
+    return Config.Movement.InfStamina or Config.Movement.MaxStam or Config.Movement.MinStam
 end
 
 UI:Section(tab, "stamina")
@@ -39,8 +48,20 @@ UI:TextBox(tab, "min stamina value", 175, function(n) Config.Movement.MinStamVal
 
 UI:Section(tab, "speed")
 UI:Toggle(tab, "extra speed points", false, function(v) Config.Movement.ExtraSpeed = v end)
-UI:Hint(tab, "adds to your normal walk and sprint speed")
+UI:Hint(tab, "adds on top of your normal speed, never replaces it")
 UI:Slider(tab, "speed points", 1, 50, 1, "", function(v) Config.Movement.SpeedPoints = v end)
+
+local readout = new("Frame", {
+    Size = UDim2.new(1, -14, 0, 30), BackgroundColor3 = Hub.Theme.Panel,
+    BackgroundTransparency = 0.15, Parent = tab.Content,
+})
+new("UICorner", { CornerRadius = UDim.new(0, 11) }, readout)
+new("UIStroke", { Color = Hub.Theme.Lav, Transparency = 0.7, Thickness = 1 }, readout)
+local live = new("TextLabel", {
+    Size = UDim2.new(1, -22, 1, 0), Position = UDim2.new(0, 11, 0, 0), BackgroundTransparency = 1,
+    Text = "live speed: --", TextColor3 = Hub.Theme.Sub, Font = Enum.Font.Code,
+    TextSize = 11.5, TextXAlignment = Enum.TextXAlignment.Left, Parent = readout,
+})
 
 Hub.connect(UIS.InputBegan, function(input)
     if sprintKeys[input.KeyCode] then held[input.KeyCode] = true end
@@ -54,11 +75,13 @@ end)
 
 Hub.connect(RunService.RenderStepped, function()
     local ch, hum = H.getCharacter()
-    if not hum or hum.Health <= 0 then return end
-    local stam = ch:FindFirstChild("Stam")
-    local bonus = Config.Movement.ExtraSpeed and Config.Movement.SpeedPoints or 0
+    if not hum or hum.Health <= 0 then
+        live.Text = "live speed: --"
+        return
+    end
 
-    if stam then
+    local stam = ch:FindFirstChild("Stam")
+    if staminaActive() and stam then
         if Config.Movement.InfStamina then
             stam.Value = math.max(stam.Value, 9999)
         elseif Config.Movement.MaxStam then
@@ -68,11 +91,31 @@ Hub.connect(RunService.RenderStepped, function()
         end
     end
 
-    if ch:GetAttribute("IsAiming") then
-        hum.WalkSpeed = 8 + bonus
-    elseif sprinting() and hum.MoveDirection.Magnitude > 0 then
-        hum.WalkSpeed = 30 + bonus
-    else
-        hum.WalkSpeed = 10 + bonus
+    if not speedActive() then
+        lastWritten, lastBase = nil, nil
+        live.Text = string.format("live speed: %d (game)", math.floor(hum.WalkSpeed))
+        return
     end
+
+    -- read what the game wrote this frame; if it equals our last write, keep our base
+    local base = hum.WalkSpeed
+    if lastWritten and base == lastWritten and lastBase then
+        base = lastBase
+    end
+    lastBase = base
+
+    local target = base
+    local aiming = ch:GetAttribute("IsAiming")
+    if Config.Movement.InfStamina and not aiming and sprinting() and hum.MoveDirection.Magnitude > 0 then
+        target = math.max(base, 30)
+    end
+    if Config.Movement.ExtraSpeed then
+        target = target + Config.Movement.SpeedPoints
+    end
+
+    if math.abs(target - hum.WalkSpeed) > 0.01 then
+        hum.WalkSpeed = target
+    end
+    lastWritten = target
+    live.Text = string.format("live speed: %d  (base %d)", math.floor(target), math.floor(base))
 end)
