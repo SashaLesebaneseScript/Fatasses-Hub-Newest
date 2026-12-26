@@ -1,6 +1,5 @@
 --[[
     FATASSES HUB • Class A
-    Auto heal, self heal, no cooldown, money spam, infinite healing.
 ]]
 
 local Hub = getgenv().FatassesHub
