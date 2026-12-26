@@ -1,6 +1,6 @@
 --[[
     FATASSES HUB • ESP
-    Role highlights, object highlights, task progress.
+    Deterministic role colors, fixed chip keys, cleaner billboards.
 ]]
 
 local Hub = getgenv().FatassesHub
@@ -17,57 +17,69 @@ local folder = new("Folder", { Name = "FatassesESP", Parent = workspace })
 Hub.EspFolder = folder
 local data = {}
 
+local ROLES = {
+    { label = "Experiment", key = "Experiment" },
+    { label = "Lobby", key = "Lobby" },
+    { label = "Scientist", key = "Scientist" },
+    { label = "Class S", key = "ClassS" },
+    { label = "Class A", key = "ClassA" },
+}
+
 local function entry(inst)
     local d = data[inst]
     if d then return d end
     d = {}
     local hl = new("Highlight", {
         Name = "FH_HL", DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
-        FillTransparency = 0.62, OutlineTransparency = 0.1, Parent = folder,
+        FillTransparency = 0.6, OutlineTransparency = 0.05, Parent = folder,
     })
     hl.Adornee = inst
     local bb = new("BillboardGui", {
-        Name = "FH_BB", AlwaysOnTop = true, Size = UDim2.fromOffset(180, 44),
-        StudsOffset = Vector3.new(0, 3.2, 0), MaxDistance = 1200, Adornee = inst, Parent = folder,
+        Name = "FH_BB", AlwaysOnTop = true, Size = UDim2.fromOffset(180, 46),
+        StudsOffset = Vector3.new(0, 3.4, 0), MaxDistance = 1500, Adornee = inst, Parent = folder,
     })
+    local pill = new("Frame", {
+        Size = UDim2.fromOffset(150, 20), Position = UDim2.new(0.5, -75, 0, 0),
+        BackgroundColor3 = Color3.fromRGB(20, 12, 26), BackgroundTransparency = 0.35, Parent = bb,
+    })
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
     local nameL = new("TextLabel", {
-        Size = UDim2.new(1, 0, 0, 19), BackgroundTransparency = 1, Text = "",
-        TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 12,
-        TextStrokeTransparency = 0.3, Parent = bb,
+        Size = UDim2.new(1, -8, 1, 0), Position = UDim2.new(0, 4, 0, 0), BackgroundTransparency = 1,
+        Text = "", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 12,
+        Parent = pill,
     })
     local hpL = new("TextLabel", {
-        Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 19), BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 22), BackgroundTransparency = 1,
         Text = "", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamMedium,
-        TextSize = 11, TextStrokeTransparency = 0.3, Parent = bb,
+        TextSize = 11, TextStrokeTransparency = 0.35, Parent = bb,
     })
-    d.HL, d.BB, d.Name, d.HP = hl, bb, nameL, hpL
+    d.HL, d.BB, d.Name, d.HP, d.Pill = hl, bb, nameL, hpL, pill
     data[inst] = d
     return d
 end
 
+local function nearExperiment(ch, exp)
+    local myRoot = ch:FindFirstChild("HumanoidRootPart")
+    local expRoot = exp and exp.Character and exp.Character:FindFirstChild("HumanoidRootPart")
+    if not myRoot or not expRoot then return false end
+    return (myRoot.Position - expRoot.Position).Magnitude <= 450
+end
+
 local function classify(player, exp, ch)
     if not exp then return "Lobby" end
-    local near = false
-    local myRoot = ch:FindFirstChild("HumanoidRootPart")
-    local expRoot = exp.Character and exp.Character:FindFirstChild("HumanoidRootPart")
-    if myRoot and expRoot then
-        near = (myRoot.Position - expRoot.Position).Magnitude <= 450
-    end
     if player == exp then return "Experiment" end
-    local gun = Hub.Helpers.hasName(ch, "gun")
-    local kit = Hub.Helpers.hasName(ch, "medkit")
-    if gun and near then return "ClassS" end
-    if kit or near then return "ClassA" end
+    local near = nearExperiment(ch, exp)
+    if near and Hub.Helpers.hasName(ch, "gun") then return "ClassS" end
+    if near or Hub.Helpers.hasName(ch, "medkit") then return "ClassA" end
+    if near then return "Scientist" end
     return "Lobby"
 end
 
 UI:Section(tab, "player esp")
 UI:Toggle(tab, "esp players", true, function(v) Config.Esp.Enabled = v end)
-UI:Hint(tab, "colored box around every player, even through walls")
-UI:Chips(tab, "names for", { "Experiment", "Lobby", "Scientist", "Class S", "Class A" },
-    function(role, on) Config.Esp.Names[role] = on end)
-UI:Chips(tab, "hp for", { "Experiment", "Lobby", "Scientist", "Class S", "Class A" },
-    function(role, on) Config.Esp.Hp[role] = on end)
+UI:Hint(tab, "colored box around every player, visible through walls")
+UI:Chips(tab, "names for", ROLES, function(role, on) Config.Esp.Names[role] = on end)
+UI:Chips(tab, "hp for", ROLES, function(role, on) Config.Esp.Hp[role] = on end)
 
 UI:Section(tab, "role colors")
 UI:ColorPicker(tab, "experiment color", Config.Esp.Colors.Experiment, function(c) Config.Esp.Colors.Experiment = c end)
@@ -91,28 +103,34 @@ task.spawn(function()
             acc = 0
             local seen = {}
             local exp = Hub.Helpers.getExperiment()
+
             for _, p in ipairs(Players:GetPlayers()) do
                 local ch = p.Character
                 local hum = ch and ch:FindFirstChildOfClass("Humanoid")
                 if p ~= LP and ch and hum and hum.Health > 0 then
                     seen[ch] = true
                     local role = classify(p, exp, ch)
-                    local col = Config.Esp.Colors[role] or Color3.new(1, 1, 1)
+                    local col = Config.Esp.Colors[role] or Config.Esp.Colors.Lobby
+
                     local d = entry(ch)
                     d.HL.FillColor = col
                     d.HL.OutlineColor = col
                     d.HL.Enabled = Config.Esp.Enabled
-                    d.Name.Text = "♥ " .. p.DisplayName
+                    d.BB.Enabled = Config.Esp.Enabled
+
+                    d.Name.Text = p.DisplayName
                     d.Name.TextColor3 = col
-                    d.Name.Visible = Config.Esp.Enabled and Config.Esp.Names[role] or false
+                    d.Pill.Visible = Config.Esp.Enabled and Config.Esp.Names[role] or false
+
                     d.HP.Visible = Config.Esp.Enabled and Config.Esp.Hp[role] or false
                     if d.HP.Visible then
+                        local ratio = hum.Health / math.max(hum.MaxHealth, 1)
                         d.HP.Text = math.floor(hum.Health) .. " / " .. math.floor(hum.MaxHealth)
-                        d.HP.TextColor3 = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(255, 90, 120), 1 - hum.Health / hum.MaxHealth)
+                        d.HP.TextColor3 = Color3.fromRGB(160, 255, 190):Lerp(Color3.fromRGB(255, 110, 130), 1 - ratio)
                     end
-                    d.BB.Enabled = Config.Esp.Enabled
                 end
             end
+
             for _, top in ipairs(workspace:GetChildren()) do
                 if string.match(top.Name, "^Task_%d+$") then
                     for _, obj in ipairs(top:GetChildren()) do
@@ -125,9 +143,9 @@ task.spawn(function()
                             d.HL.OutlineColor = Config.Esp.Colors.Task
                             d.HL.Enabled = Config.Esp.Enabled and toggle or false
                             d.BB.Enabled = Config.Esp.Enabled and (toggle or Config.Esp.TaskProgress)
-                            d.Name.Text = "✦ " .. kind
+                            d.Name.Text = kind
                             d.Name.TextColor3 = Config.Esp.Colors.Task
-                            d.Name.Visible = Config.Esp.Enabled and toggle or false
+                            d.Pill.Visible = Config.Esp.Enabled and toggle or false
                             local bill = top:FindFirstChild("BillboardGui")
                             local lbl = bill and bill:FindFirstChild("TextLabel", true)
                             d.HP.Text = lbl and lbl.Text or ""
@@ -137,6 +155,7 @@ task.spawn(function()
                     end
                 end
             end
+
             for inst, d in pairs(data) do
                 if not seen[inst] or not inst.Parent then
                     d.HL:Destroy()
