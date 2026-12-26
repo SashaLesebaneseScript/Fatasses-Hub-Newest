@@ -1,6 +1,5 @@
 --[[
     FATASSES HUB • Scientist
-    Patient autoplay / insta, tube solver / anti fake / insta, panel memory, end round.
 ]]
 
 local Hub = getgenv().FatassesHub
