@@ -1,6 +1,6 @@
 --[[
-    FATASSES HUB • MainGUI • kawaii window v3
-    Scroll fixed, small hitboxes, bow, cascade animations, guide cards.
+    FATASSES HUB • MainGUI • v4
+    Shadowed window, gradient accents, glow states.
 ]]
 
 local Hub = getgenv().FatassesHub
@@ -15,7 +15,7 @@ local UI = Hub.UI
 UI.Tabs = {}
 
 --=====================================================================
--- ANIMATION HELPERS
+-- HELPERS
 --=====================================================================
 local function scaleOf(inst)
     local s = inst:FindFirstChild("FHScale")
@@ -65,25 +65,35 @@ local function resolve(parent)
     return parent
 end
 
+local function gradientStroke(inst, a, b)
+    local stroke = new("UIStroke", { Thickness = 1.4, Transparency = 0.35 }, inst)
+    new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, a),
+            ColorSequenceKeypoint.new(1, b or a),
+        }),
+    }, stroke)
+    return stroke
+end
+
 local function makeRow(parent, h)
     parent = resolve(parent)
     local row = new("Frame", {
         Size = UDim2.new(1, -14, 0, h or 32), BackgroundColor3 = T.Panel,
-        BackgroundTransparency = 0.15, Parent = parent,
+        BackgroundTransparency = 0.1, Parent = parent,
     })
     new("UICorner", { CornerRadius = UDim.new(0, 11) }, row)
-    new("UIStroke", { Color = T.Lav, Thickness = 1, Transparency = 0.7 }, row)
+    new("UIGradient", {
+        Rotation = 90,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, T.Panel2),
+            ColorSequenceKeypoint.new(1, T.Panel),
+        }),
+    }, row)
+    local stroke = new("UIStroke", { Color = T.Lav, Thickness = 1, Transparency = 0.72 }, row)
     new("UIPadding", { PaddingLeft = UDim.new(0, 11), PaddingRight = UDim.new(0, 11) }, row)
     hover(row, 1.015)
-    return row
-end
-
-local function ripple(origin, color)
-    local r = new("Frame", {
-        Size = UDim2.fromOffset(8, 8), AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = origin.AbsolutePosition + origin.AbsoluteSize * 0.5 - UDim2.fromOffset(0, 0).X.Offset * Vector2.new(1, 1),
-        BackgroundColor3 = color or T.PinkSoft, BackgroundTransparency = 0.35, Parent = origin,
-    })
+    return row, stroke
 end
 
 --=====================================================================
@@ -92,18 +102,18 @@ end
 function UI:Notify(text)
     if not self.ToastHost then return end
     local card = new("Frame", {
-        Size = UDim2.fromOffset(196, 34), Position = UDim2.new(1, 14, 1, -46),
+        Size = UDim2.fromOffset(200, 34), Position = UDim2.new(1, 14, 1, -46),
         BackgroundColor3 = T.Bg2, Parent = self.ToastHost,
     })
     new("UICorner", { CornerRadius = UDim.new(0, 10) }, card)
-    new("UIStroke", { Color = T.Pink, Thickness = 1.5, Transparency = 0.25 }, card)
+    gradientStroke(card, T.Pink, T.Lav)
     new("TextLabel", {
         Size = UDim2.new(1, -18, 1, 0), Position = UDim2.new(0, 12, 0, 0), BackgroundTransparency = 1,
         Text = "♥ " .. text, TextColor3 = T.PinkSoft, Font = Enum.Font.GothamMedium,
-        TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Parent = card,
+        TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = card,
     })
     local s = new("UIScale", { Scale = 0.6, Parent = card })
-    Hub.tween(card, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Position = UDim2.new(1, -210, 1, -46) })
+    Hub.tween(card, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Position = UDim2.new(1, -214, 1, -46) })
     Hub.tween(s, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
     task.delay(1.8, function()
         Hub.tween(card, TweenInfo.new(0.25), { Position = UDim2.new(1, 14, 1, -46), BackgroundTransparency = 1 })
@@ -130,36 +140,50 @@ function UI:Section(parent, title)
             task.wait(0.6)
         end
     end)
-    new("TextLabel", {
+    local label = new("TextLabel", {
         Size = UDim2.new(1, -18, 0, 24), Position = UDim2.new(0, 18, 0, 0), BackgroundTransparency = 1,
-        Text = title, TextColor3 = T.PinkSoft, Font = Enum.Font.GothamBold, TextSize = 11,
+        Text = string.upper(title), TextColor3 = T.PinkSoft, Font = Enum.Font.GothamBold, TextSize = 10.5,
         TextXAlignment = Enum.TextXAlignment.Left, Parent = wrap,
     })
+    new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, T.PinkSoft),
+            ColorSequenceKeypoint.new(1, T.Lav),
+        }),
+    }, label)
     local line = new("Frame", {
-        Size = UDim2.new(1, -14, 0, 1), BackgroundColor3 = T.Lav,
-        BackgroundTransparency = 0.75, Parent = parent,
+        Size = UDim2.new(0, 0, 0, 2), BackgroundColor3 = T.Pink,
+        BackgroundTransparency = 0.4, Parent = parent,
     })
-    Hub.tween(line, TweenInfo.new(0.6), { BackgroundTransparency = 0.5 })
+    new("UICorner", { CornerRadius = UDim.new(1, 0) }, line)
+    new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, T.Pink),
+            ColorSequenceKeypoint.new(1, T.Mint),
+        }),
+    }, line)
+    Hub.tween(line, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        Size = UDim2.new(0.45, 0, 0, 2),
+    })
 end
 
 function UI:Hint(parent, text)
     parent = resolve(parent)
     new("TextLabel", {
-        Size = UDim2.new(1, -14, 0, 14), BackgroundTransparency = 1, Text = text,
+        Size = UDim2.new(1, -18, 0, 14), BackgroundTransparency = 1, Text = "· " .. text,
         TextColor3 = T.Sub, Font = Enum.Font.Gotham, TextSize = 10,
         TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = parent,
     })
 end
 
 function UI:Toggle(parent, name, default, callback)
-    local row = makeRow(parent, 32)
+    local row, stroke = makeRow(parent, 32)
     new("TextLabel", {
         Size = UDim2.new(1, -64, 1, 0), BackgroundTransparency = 1, Text = name,
         TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12,
         TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
     })
 
-    -- small hitbox: the pill only
     local hit = new("TextButton", {
         Size = UDim2.fromOffset(52, 30), Position = UDim2.new(1, -52, 0.5, -15),
         BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Parent = row,
@@ -176,6 +200,7 @@ function UI:Toggle(parent, name, default, callback)
         }),
         Enabled = false,
     }, pill)
+    local pillGlow = new("UIStroke", { Color = T.PinkSoft, Thickness = 2, Transparency = 1 }, pill)
     local dot = new("Frame", {
         Size = UDim2.fromOffset(14, 14), Position = UDim2.new(0, 3, 0.5, -7),
         BackgroundColor3 = T.Cream, Parent = pill,
@@ -192,18 +217,18 @@ function UI:Toggle(parent, name, default, callback)
         Hub.tween(pill, TweenInfo.new(0.22), {
             BackgroundColor3 = state and T.Pink or Color3.fromRGB(74, 54, 88),
         })
+        Hub.tween(pillGlow, TweenInfo.new(0.25), { Transparency = state and 0.35 or 1 })
         Hub.tween(dotScale, TweenInfo.new(0.14, Enum.EasingStyle.Back), { Scale = 1.3 })
         task.delay(0.14, function()
             Hub.tween(dotScale, TweenInfo.new(0.22, Enum.EasingStyle.Back), { Scale = 1 })
         end)
-        local stroke = row:FindFirstChildOfClass("UIStroke")
-        if stroke then
-            stroke.Color = state and T.Pink or T.Lav
-            stroke.Transparency = 0.35
-            task.delay(0.35, function()
-                if stroke then Hub.tween(stroke, TweenInfo.new(0.4), { Transparency = 0.7 }) end
-            end)
-        end
+        Hub.tween(stroke, TweenInfo.new(0.2), {
+            Color = state and T.Pink or T.Lav,
+            Transparency = state and 0.35 or 0.72,
+        })
+        Hub.tween(row, TweenInfo.new(0.25), {
+            BackgroundColor3 = state and Color3.fromRGB(62, 38, 66) or T.Panel,
+        })
     end
 
     local function set(v)
@@ -313,15 +338,19 @@ end
 
 function UI:Button(parent, name, callback)
     local row = makeRow(parent, 30)
-    row.BackgroundColor3 = T.Panel2
     new("UIGradient", {
+        Rotation = 0,
         Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(72, 40, 66)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 44, 88)),
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(78, 42, 72)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(62, 46, 92)),
         }),
     }, row)
-    new("UIStroke", { Color = T.Pink, Thickness = 1, Transparency = 0.45 }, row)
-    new("TextLabel", {
+    local stroke = row:FindFirstChildOfClass("UIStroke")
+    if stroke then
+        stroke.Color = T.Pink
+        stroke.Transparency = 0.5
+    end
+    local label = new("TextLabel", {
         Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "✧ " .. name,
         TextColor3 = T.PinkSoft, Font = Enum.Font.GothamBold, TextSize = 11.5, Parent = row,
     })
@@ -329,6 +358,14 @@ function UI:Button(parent, name, callback)
         Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", Parent = row,
     })
     press(hit)
+    hit.MouseEnter:Connect(function()
+        if stroke then Hub.tween(stroke, TweenInfo.new(0.15), { Transparency = 0.15 }) end
+        Hub.tween(label, TweenInfo.new(0.15), { TextColor3 = T.Cream })
+    end)
+    hit.MouseLeave:Connect(function()
+        if stroke then Hub.tween(stroke, TweenInfo.new(0.2), { Transparency = 0.5 }) end
+        Hub.tween(label, TweenInfo.new(0.2), { TextColor3 = T.PinkSoft })
+    end)
     debounce(hit, 0.2)(function() if callback then task.spawn(callback) end end)
 end
 
@@ -336,10 +373,17 @@ function UI:Card(parent, title, body, glyph)
     parent = resolve(parent)
     local card = new("Frame", {
         Size = UDim2.new(1, -14, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundColor3 = T.Panel, BackgroundTransparency = 0.2, Parent = parent,
+        BackgroundColor3 = T.Panel, BackgroundTransparency = 0.12, Parent = parent,
     })
     new("UICorner", { CornerRadius = UDim.new(0, 12) }, card)
-    new("UIStroke", { Color = T.Lav, Transparency = 0.65, Thickness = 1 }, card)
+    new("UIGradient", {
+        Rotation = 100,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, T.Panel2),
+            ColorSequenceKeypoint.new(1, T.Panel),
+        }),
+    }, card)
+    gradientStroke(card, T.Lav, T.Pink)
     new("UIPadding", {
         PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 10),
         PaddingLeft = UDim.new(0, 11), PaddingRight = UDim.new(0, 11),
@@ -355,6 +399,7 @@ function UI:Card(parent, title, body, glyph)
         TextColor3 = T.Text, Font = Enum.Font.Gotham, TextSize = 11, TextWrapped = true,
         TextYAlignment = Enum.TextYAlignment.Top, TextXAlignment = Enum.TextXAlignment.Left, Parent = card,
     })
+    return card
 end
 
 function UI:ColorPicker(parent, name, default, callback)
@@ -380,6 +425,7 @@ function UI:ColorPicker(parent, name, default, callback)
     })
     local holder = new("Frame", { Size = UDim2.new(1, 0, 0, 108), BackgroundColor3 = T.Panel, Parent = body })
     new("UICorner", { CornerRadius = UDim.new(0, 12) }, holder)
+    gradientStroke(holder, T.Lav, T.Pink)
     local sv = new("Frame", { Size = UDim2.new(1, -18, 0, 70), Position = UDim2.new(0, 9, 0, 9), Parent = holder })
     new("UICorner", { CornerRadius = UDim.new(0, 9) }, sv)
     local svBase = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = default, Parent = sv })
@@ -467,20 +513,20 @@ function UI:Chips(parent, name, options, callback)
     for _, opt in ipairs(options) do
         local chip = new("TextButton", {
             Size = UDim2.fromOffset(66, 22), BackgroundColor3 = T.Panel,
-            BackgroundTransparency = 0.15, AutoButtonColor = false, Text = opt,
+            BackgroundTransparency = 0.15, AutoButtonColor = false, Text = opt.label,
             TextColor3 = T.Sub, Font = Enum.Font.GothamMedium, TextSize = 9.5, Parent = wrap,
         })
         new("UICorner", { CornerRadius = UDim.new(1, 0) }, chip)
         new("UIStroke", { Color = T.Lav, Transparency = 0.7, Thickness = 1 }, chip)
         press(chip)
-        states[opt] = false
+        states[opt.key] = false
         debounce(chip, 0.16)(function()
-            states[opt] = not states[opt]
+            states[opt.key] = not states[opt.key]
             Hub.tween(chip, TweenInfo.new(0.2), {
-                BackgroundColor3 = states[opt] and T.Pink or T.Panel,
-                TextColor3 = states[opt] and Color3.new(1, 1, 1) or T.Sub,
+                BackgroundColor3 = states[opt.key] and T.Pink or T.Panel,
+                TextColor3 = states[opt.key] and Color3.new(1, 1, 1) or T.Sub,
             })
-            if callback then callback(opt, states[opt]) end
+            if callback then callback(opt.key, states[opt.key]) end
         end)
     end
     return states
@@ -497,7 +543,7 @@ function UI:Tab(name, dotColor, glyph)
         AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = dotColor or T.Pink, Parent = btn,
     })
     new("UICorner", { CornerRadius = UDim.new(1, 0) }, marker)
-    new("TextLabel", {
+    local icon = new("TextLabel", {
         Size = UDim2.fromOffset(18, 33), Position = UDim2.new(0, 12, 0, 0), BackgroundTransparency = 1,
         Text = glyph or "✦", TextColor3 = dotColor or T.Pink, TextSize = 12,
         Font = Enum.Font.GothamBold, Parent = btn,
@@ -522,7 +568,7 @@ function UI:Tab(name, dotColor, glyph)
     new("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, content)
     new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 26) }, content)
 
-    local tab = { Button = btn, Content = content, Name = name, Marker = marker }
+    local tab = { Button = btn, Content = content, Name = name, Marker = marker, Icon = icon }
     table.insert(self.Tabs, tab)
     btn.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -546,7 +592,7 @@ local function cascade(content)
             i = i + 1
             local s = scaleOf(child)
             s.Scale = 0.92
-            task.delay(math.min(i * 0.018, 0.3), function()
+            task.delay(math.min(i * 0.016, 0.28), function()
                 if child.Parent then
                     Hub.tween(s, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
                 end
@@ -566,6 +612,7 @@ function UI:Select(tab)
         Hub.tween(t.Marker, TweenInfo.new(0.22, Enum.EasingStyle.Back), {
             Size = on and UDim2.new(0, 3, 0, 20) or UDim2.new(0, 3, 0, 0),
         })
+        Hub.tween(t.Icon, TweenInfo.new(0.2), { Rotation = on and 360 or 0 })
         for _, c in ipairs(t.Button:GetChildren()) do
             if c:IsA("TextLabel") and c.Text == t.Name then
                 Hub.tween(c, TweenInfo.new(0.18), { TextColor3 = on and T.Cream or T.Sub })
@@ -624,9 +671,27 @@ function UI:Build()
     })
     self.GUI = gui
 
-    local main = new("Frame", {
+    local holder = new("Frame", {
         Size = UDim2.fromOffset(650, 440), AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.Bg, Visible = false, Parent = gui,
+        Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, Visible = false, Parent = gui,
+    })
+    self.Holder = holder
+    local scale = new("UIScale", { Scale = 1, Parent = holder })
+    local function fit()
+        local vs = workspace.CurrentCamera.ViewportSize
+        scale.Scale = math.clamp(math.min(vs.X / 780, vs.Y / 580), 0.42, 1)
+    end
+    fit()
+    connect(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), fit)
+
+    local shadow = new("Frame", {
+        Size = UDim2.new(1, 14, 1, 16), Position = UDim2.new(0, 3, 0, 8),
+        BackgroundColor3 = Color3.fromRGB(10, 6, 14), BackgroundTransparency = 0.45, Parent = holder,
+    })
+    new("UICorner", { CornerRadius = UDim.new(0, 24) }, shadow)
+
+    local main = new("Frame", {
+        Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.Bg, Parent = holder,
     })
     new("UICorner", { CornerRadius = UDim.new(0, 20) }, main)
     new("UIGradient", {
@@ -646,13 +711,22 @@ function UI:Build()
     }, outline)
     self.Main = main
 
-    local scale = new("UIScale", { Scale = 1, Parent = main })
-    local function fit()
-        local vs = workspace.CurrentCamera.ViewportSize
-        scale.Scale = math.clamp(math.min(vs.X / 780, vs.Y / 580), 0.42, 1)
-    end
-    fit()
-    connect(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), fit)
+    -- header band
+    local band = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 54), BackgroundColor3 = Color3.new(1, 1, 1), Parent = main,
+    })
+    new("UICorner", { CornerRadius = UDim.new(0, 20) }, band)
+    new("UIGradient", {
+        Rotation = 0,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, T.Pink),
+            ColorSequenceKeypoint.new(1, T.Lav),
+        }),
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.82),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+    }, band)
 
     for i = 1, 9 do
         local sp = new("TextLabel", {
@@ -797,7 +871,7 @@ function UI:Build()
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             if dragging and (UIS:GetMouseLocation() - dragStart).Magnitude < 6 then
-                if main.Visible then self:Close() else self:Open() end
+                if holder.Visible then self:Close() else self:Open() end
             end
             dragging = false
         end
@@ -832,9 +906,9 @@ function UI:Build()
 end
 
 function UI:Open()
-    if not self.Main then return end
-    self.Main.Visible = true
-    local s = self.Main:FindFirstChildOfClass("UIScale")
+    if not self.Holder then return end
+    self.Holder.Visible = true
+    local s = self.Holder:FindFirstChildOfClass("UIScale")
     if s then
         local target = math.clamp(math.min(workspace.CurrentCamera.ViewportSize.X / 780,
             workspace.CurrentCamera.ViewportSize.Y / 580), 0.42, 1)
@@ -850,14 +924,14 @@ function UI:Open()
 end
 
 function UI:Close()
-    if not self.Main then return end
-    local s = self.Main:FindFirstChildOfClass("UIScale")
+    if not self.Holder then return end
+    local s = self.Holder:FindFirstChildOfClass("UIScale")
     if s then
         Hub.tween(s, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = s.Scale * 0.92 })
     end
     Hub.tween(self.Main, TweenInfo.new(0.16), { BackgroundTransparency = 1 })
     task.delay(0.18, function()
-        self.Main.Visible = false
+        self.Holder.Visible = false
         self.Main.BackgroundTransparency = 0
     end)
 end
