@@ -1,6 +1,5 @@
 --[[
     FATASSES HUB • Class S
-    Aimlock, auto aim, auto un-aim, auto shoot, silent aim, body part picker.
 ]]
 
 local Hub = getgenv().FatassesHub
