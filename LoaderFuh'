@@ -1,6 +1,5 @@
 --[[
-    FATASSES HUB • BETA • kawaii loader
-    Pulls every module from the repo and runs them in order.
+    FATASSES HUB • BETA • loader
 ]]
 
 local Players      = game:GetService("Players")
@@ -23,9 +22,6 @@ for _, g in ipairs(CG:GetChildren()) do
     end
 end
 
---=====================================================================
--- SHARED HUB TABLE
---=====================================================================
 local Hub = {
     Services = {
         Players = Players, RS = RS, UIS = UIS, RunService = RunService,
@@ -75,9 +71,6 @@ local Hub = {
 
 GENV.FatassesHub = Hub
 
---=====================================================================
--- CORE HELPERS
---=====================================================================
 function Hub.new(class, props, parent)
     local o = Instance.new(class)
     for k, v in pairs(props or {}) do o[k] = v end
@@ -177,9 +170,6 @@ function Hub.Unload()
     GENV.FatassesHub = nil
 end
 
---=====================================================================
--- REMOTES
---=====================================================================
 pcall(function() Hub.Remotes.Task = RS:WaitForChild("TaskRemote", 10) end)
 pcall(function() Hub.Remotes.Gun = RS:WaitForChild("GunEvent", 10) end)
 pcall(function()
@@ -281,7 +271,6 @@ for i = 1, 10 do
     end)
 end
 
--- bow
 local bow = new("Frame", {
     Size = UDim2.fromOffset(74, 46), Position = UDim2.new(0.5, -37, 0, 18), BackgroundTransparency = 1, Parent = card,
 })
@@ -373,9 +362,6 @@ local function progress(alpha, phraseIndex)
     tip.Text = TIPS[math.random(1, #TIPS)]
 end
 
---=====================================================================
--- FETCH + RUN
---=====================================================================
 local function fetchModule(name)
     local ok, src = pcall(game.HttpGet, game, BASE .. name)
     if not ok or type(src) ~= "string" or #src < 20 then
