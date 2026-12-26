@@ -1,6 +1,5 @@
 --[[
     FATASSES HUB • Guide
-    Plain-language explanations of every switch, for people new to exploiting.
 ]]
 
 local Hub = getgenv().FatassesHub
@@ -14,42 +13,42 @@ local ENTRIES = {
     {
         title = "how this hub works",
         glyph = "❥",
-        body = "Tabs on the left = categories. Every row is a switch you flip on or off. Nothing saves between sessions, and nothing happens until you turn it on. Closing the window with the X keeps everything running — tap the floating heart to bring it back.",
+        body = "Tabs on the left = categories. Every row is a switch you flip on or off. Nothing saves between sessions and nothing happens until you turn it on. Closing the window with the X keeps everything running — tap the floating heart to bring it back.",
     },
     {
         title = "esp tab",
         glyph = "♥",
-        body = "esp players — draws a colored box around every player so you can see through walls.\n\nesp players name / hp — shows the name or the health bar above the box. The little chips pick which roles get it.\n\nrole colors — each role has its own color. Tap a row, then drag inside the square to pick a hue and drag the strip to change the shade.\n\nesp patients / tubes / panels — highlights the task objects. task progress — copies the counter above the task (like 2/4).",
+        body = "esp players — colored box around every player, visible through walls.\n\nesp names / hp — shows the name or health above the box. The chips pick which roles get them.\n\nrole colors — one color per role. Tap the row, drag in the square for the tone, drag the strip for the shade.\n\nesp patients / tubes / panels — highlights task objects. task progress copies the counter above them.",
     },
     {
         title = "movement tab",
         glyph = "✿",
-        body = "inf stamina — your stamina bar never drains, so you can sprint forever.\n\nset max stamina — forces the bar to the number you typed (175 by default). set min stamina does the same but keeps it low.\n\nextra speed points — adds that many speed units on top of normal walking and sprinting. Slider 1 to 50, so 10 becomes 10 + points.",
+        body = "The speed you see is whatever the game gives you, plus what you add. Nothing is overwritten when the switches are off.\n\ninf stamina — your bar never empties and sprinting stays at sprint speed.\n\nset max / min stamina — forces the bar to the number you typed.\n\nextra speed points — adds that many units on top of your normal walk and sprint. The row at the bottom shows your live speed so you can see it change.",
     },
     {
         title = "scientist tab",
         glyph = "✧",
-        body = "auto patient — moves the cursor by itself to catch the dots in the patient minigame.\n\ninsta complete patient — fires the complete remote 40 times the moment the gui opens, finishing the task without playing.\n\nauto tube — solves the pipe grid and rotates the pieces for you, going around broken pipes. anti fake tubes tints the broken ones red so you can see them. insta complete tube skips the puzzle.\n\nauto panel — watches the flashing sequence and repeats it back in the same order. insta complete panel skips it.\n\nend round — completes whatever task is open, 40 times. stop timer — pulses one completion every half second, use it in the last 4 seconds. insta complete all classes — completes any task the moment anyone opens it.",
+        body = "auto patient — moves the cursor by itself to catch the dots.\n\ninsta complete patient — fires the complete remote 40 times when the gui opens.\n\nauto tube — solves the pipe grid and rotates the pieces around broken ones. anti fake tubes tints them red. insta complete tube skips it.\n\nauto panel — watches the flashing order and repeats it. insta complete panel skips it.\n\nend round completes the open task 40 times. stop timer pulses one completion every half second, for the last 4 seconds. insta complete all classes finishes any task anyone opens.",
     },
     {
         title = "class a tab",
         glyph = "❀",
-        body = "auto heal — finds the closest hurt player within 22 studs and heals them until full.\n\nauto heal self — heals you with the same remote.\n\nno cooldown — keeps asking the server for a cooldown refresh, so you can heal again right away.\n\nget a lot of money — spams the heal tick 20 times per second, which is how you farm payout. infinite healing — never stops at the 30 tick cap.",
+        body = "auto heal — finds the closest hurt player within 22 studs and heals them until full.\n\nauto heal self — heals you with the same remote.\n\nno cooldown — keeps asking the server for a refresh so you can heal again immediately.\n\nget a lot of money — spams the heal tick 20 times per second for payout. infinite healing never stops at the 30 tick cap.",
     },
     {
         title = "class s tab",
         glyph = "★",
-        body = "aimlock — while you are aiming, the camera locks onto the experiment.\n\nauto aim — presses aim for you as soon as the experiment is on screen. auto un-aim — stops aiming after 5 seconds without seeing them.\n\nauto shoot — fires the moment the experiment is visible. silent aim — fires at the target even if your camera is looking somewhere else.\n\nbody part — picks which bone gets hit. random picks one each shot.",
+        body = "aimlock — while aiming, the camera locks onto the experiment.\n\nauto aim — presses aim as soon as the experiment is on screen. auto un-aim — stops aiming after 5 seconds without seeing them.\n\nauto shoot — fires the moment they are visible. silent aim — fires at them even if your camera looks elsewhere.\n\nbody part — picks the bone that gets hit. random rolls one each shot.",
     },
     {
         title = "utilities tab",
         glyph = "⚙",
-        body = "reset character — kills your character so you respawn.\n\nleave current task — drops the task you are in.\n\nrejoin server — teleports you back into the same server.\n\nunload hub — removes every highlight, disconnects everything and deletes the gui. Use it before running the script again.",
+        body = "reset character — kills you so you respawn.\n\nleave current task — drops the task you are in.\n\nrejoin server — teleports you back into the same server.\n\nunload hub — removes highlights, disconnects everything and deletes the gui. Run it before executing the script again.",
     },
     {
         title = "common questions",
         glyph = "?",
-        body = "nothing happens when I flip a switch — check you are the right role. Scientist switches only work while you are a scientist, class a while you are class a, and so on.\n\nthe minigames do nothing — the auto features need the game's own gui to be open first.\n\ncan I get banned? — everything here is client side, but heavy spam (end round, money) is more visible than plain esp.\n\nit stopped after respawn — some features reset. Turn them off and on again.",
+        body = "nothing happens when I flip a switch — check your role. Scientist switches need you to be a scientist, class a needs class a, class s needs the gun.\n\nthe minigame features do nothing — they need the game's own gui open first.\n\nmy speed feels wrong — turn every movement switch off, it stops touching WalkSpeed entirely.\n\nit stopped after respawn — turn the switch off and on again.",
     },
 }
 
